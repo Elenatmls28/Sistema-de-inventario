@@ -78,24 +78,29 @@ En VS Code puedes hacer lo mismo desde el icono **Control de código fuente**:
 1. Revisa la lista de archivos modificados.
 2. Escribe un mensaje breve, por ejemplo `Agregar compras y ventas`.
 3. Pulsa **Confirmar** (Commit).
-4. Pulsa **Sincronizar cambios** o **Publicar rama** para subirlos.
+4. Pulsa **Publicar rama** para subirla a GitHub.
+5. En GitHub, crea una solicitud de cambios (pull request) hacia `main`, revisa
+   los cambios y usa **Merge pull request** cuando estés lista para integrarlos.
 
-También puedes usar PowerShell desde la carpeta del proyecto:
+También puedes usar PowerShell. Crea una rama para cada grupo de cambios y
+sube esa rama; no publiques directamente en `main`:
 
 ```powershell
+git switch -c feature/descripcion-corta
 git status
 git add app.py db.py schema.sql templates static README.md
-git commit -m "Completar flujos de inventario"
-git push origin main
+git commit -m "Describir el cambio"
+git push --set-upstream origin feature/descripcion-corta
 ```
 
-`git status` permite revisar qué se incluirá antes de confirmarlo. El archivo
-`.gitignore` excluye `inventario.db`, el entorno `venv/` y archivos temporales;
-no uses `git add -f` para forzarlos.
+Después abre el repositorio en GitHub y pulsa **Compare & pull request** para
+proponer la rama hacia `main`. `git status` permite revisar qué se incluirá
+antes de confirmarlo. El archivo `.gitignore` excluye `inventario.db`, el
+entorno `venv/` y archivos temporales; no uses `git add -f` para forzarlos.
 
-Si GitHub indica que hay cambios remotos que todavía no tienes, primero ejecuta
-`git pull --rebase origin main`, resuelve cualquier conflicto en VS Code y luego
-vuelve a ejecutar `git push origin main`.
+Si GitHub indica que las historias no coinciden, no uses `git push --force` ni
+borres la rama remota. Abre una copia nueva con **Clone Repository** desde VS
+Code o GitHub Desktop para partir de la versión remota correcta.
 
 ## Empresas y usuarios
 
