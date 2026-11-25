@@ -29,9 +29,12 @@ CREATE TABLE IF NOT EXISTS ventas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     fecha TEXT NOT NULL,                    -- formato AAAA-MM-DD
     producto_id INTEGER NOT NULL REFERENCES productos(id),
-    cantidad INTEGER NOT NULL,
+    cantidad INTEGER NOT NULL,              -- unidades de venta (unidades o cajas)
     precio_unitario REAL NOT NULL,
     total REAL NOT NULL,
+    presentacion TEXT NOT NULL DEFAULT 'unidad',
+    unidades_por_presentacion INTEGER NOT NULL DEFAULT 1,
+    unidades INTEGER NOT NULL DEFAULT 0,    -- unidades descontadas del inventario
     cancelada INTEGER NOT NULL DEFAULT 0
 );
 
@@ -43,5 +46,7 @@ CREATE TABLE IF NOT EXISTS compras (
     cajas INTEGER NOT NULL DEFAULT 1,
     unidades_por_caja INTEGER NOT NULL DEFAULT 1,
     unidades INTEGER NOT NULL,              -- cajas x unidades_por_caja
+    precio_unitario REAL NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
     cancelada INTEGER NOT NULL DEFAULT 0
 );

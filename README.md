@@ -1,13 +1,105 @@
-# Sistema de inventarios
+# Sistema de inventario
 
-Flask + SQLite.
+Aplicación para registrar productos, proveedores, compras y ventas. Está hecha
+con Flask y SQLite; el inventario se guarda como unidades disponibles.
 
-```bash
-python -m venv venv
-venv\Scripts\activate          # Windows  (Mac/Linux: source venv/bin/activate)
-pip install -r requirements.txt
-python datos_ejemplo.py        # opcional: datos de prueba
+## Requisitos
+
+- Python 3.10 o posterior.
+- Git para guardar y sincronizar cambios con GitHub.
+
+## Instalar y ejecutar en Windows
+
+Abre PowerShell en la carpeta del proyecto y ejecuta:
+
+```powershell
+py -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 python app.py
 ```
 
-Abrir http://127.0.0.1:5000
+Visita <http://127.0.0.1:5000>. Mantén abierta la terminal mientras utilizas
+la aplicación; pulsa `Ctrl+C` para detenerla.
+
+Si PowerShell no permite activar el entorno virtual, puedes saltarte la
+activación y ejecutar estos comandos:
+
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe app.py
+```
+
+Los datos de ejemplo son opcionales:
+
+```powershell
+python datos_ejemplo.py
+```
+
+Este comando solo carga los ejemplos cuando aún no hay productos.
+
+## Cómo usar el sistema
+
+1. En **Productos**, registra código, nombre, descripción, categoría y precios.
+   Puedes escribir una categoría nueva; se guardará automáticamente. La
+   presentación puede ser por unidad o por caja. Para las cajas, indica las
+   unidades que trae cada una.
+2. En **Proveedores**, agrega los datos de contacto.
+3. En **Compras**, elige un producto y proveedor. Registra el número de cajas o
+   unidades según la presentación del producto. La compra se guarda con el
+   precio de compra vigente y suma sus unidades al inventario.
+4. En **Ventas**, elige el producto y la cantidad. Si se vende por caja, la
+   cantidad se registra en cajas y se descuentan del inventario las unidades
+   incluidas en ellas. La venta usa el precio de venta vigente.
+5. En las páginas de compras y ventas, usa los campos **Desde** y **Hasta** para
+   consultar el historial por fechas.
+6. **Inicio** muestra los conteos de productos, ventas y compras, los montos
+   acumulados y las ventas recientes.
+
+Los movimientos guardan el precio usado al registrarse. Actualizar el precio
+del catálogo no cambia ventas ni compras anteriores. En una base antigua, los
+precios de compras históricas se aproximan con el precio de compra actual del
+producto, porque las versiones anteriores no guardaban ese dato.
+
+## Base de datos y copias de seguridad
+
+SQLite guarda la información en `inventario.db`. La aplicación crea las tablas
+que faltan y añade las nuevas columnas al iniciar, sin borrar los registros.
+Antes de cambios importantes, detén la aplicación y copia `inventario.db` a un
+lugar seguro. No subas la base con datos reales a GitHub.
+
+## Guardar cambios en GitHub
+
+El proyecto ya está conectado al repositorio
+<https://github.com/Elenatmls28/sistema-de-inventario>. GitHub es la copia
+remota; Git registra los cambios en el equipo y luego los envía al repositorio.
+En VS Code puedes hacer lo mismo desde el icono **Control de código fuente**:
+
+1. Revisa la lista de archivos modificados.
+2. Escribe un mensaje breve, por ejemplo `Agregar compras y ventas`.
+3. Pulsa **Confirmar** (Commit).
+4. Pulsa **Sincronizar cambios** o **Publicar rama** para subirlos.
+
+También puedes usar PowerShell desde la carpeta del proyecto:
+
+```powershell
+git status
+git add app.py db.py schema.sql templates static README.md
+git commit -m "Completar flujos de inventario"
+git push origin main
+```
+
+`git status` permite revisar qué se incluirá antes de confirmarlo. El archivo
+`.gitignore` excluye `inventario.db`, el entorno `venv/` y archivos temporales;
+no uses `git add -f` para forzarlos.
+
+Si GitHub indica que hay cambios remotos que todavía no tienes, primero ejecuta
+`git pull --rebase origin main`, resuelve cualquier conflicto en VS Code y luego
+vuelve a ejecutar `git push origin main`.
+
+## Empresas y usuarios
+
+La versión actual es para una instalación de una sola empresa y no incluye
+inicio de sesión. El aislamiento de datos, cuentas y personalización por empresa
+se dejarán para una etapa posterior, después de estabilizar las funciones de
+inventario.
