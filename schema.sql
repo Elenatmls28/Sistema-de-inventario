@@ -1,0 +1,47 @@
+-- Categorías: se crean desde la pantalla de productos si no existen
+CREATE TABLE IF NOT EXISTS categorias (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS proveedores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    telefono TEXT,
+    correo TEXT,
+    direccion TEXT
+);
+
+CREATE TABLE IF NOT EXISTS productos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,
+    nombre TEXT NOT NULL,
+    descripcion TEXT,
+    categoria_id INTEGER REFERENCES categorias(id),
+    se_vende_por TEXT NOT NULL DEFAULT 'unidad' CHECK (se_vende_por IN ('unidad', 'caja')),
+    unidades_por_caja INTEGER,              -- solo si viene en cajas
+    precio_compra REAL NOT NULL DEFAULT 0,
+    precio_venta REAL NOT NULL DEFAULT 0,
+    stock INTEGER NOT NULL DEFAULT 0        -- siempre en unidades
+);
+
+CREATE TABLE IF NOT EXISTS ventas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha TEXT NOT NULL,                    -- formato AAAA-MM-DD
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    cantidad INTEGER NOT NULL,
+    precio_unitario REAL NOT NULL,
+    total REAL NOT NULL,
+    cancelada INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS compras (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha TEXT NOT NULL,
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    proveedor_id INTEGER NOT NULL REFERENCES proveedores(id),
+    cajas INTEGER NOT NULL DEFAULT 1,
+    unidades_por_caja INTEGER NOT NULL DEFAULT 1,
+    unidades INTEGER NOT NULL,              -- cajas x unidades_por_caja
+    cancelada INTEGER NOT NULL DEFAULT 0
+);

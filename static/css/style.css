@@ -1,0 +1,90 @@
+/* ========== Paleta (tomada a ojo del PDF; se cambia solo aquí) ========== */
+:root {
+  --azul: #3A8DA9;
+  --azul-claro: #B8C9DC;
+  --gris: #DEDEDE;
+  --negro: #222222;
+  --verde: #12666B;
+  --fondo: #F5F8FD;
+  --tarjeta: #FDFDFB;
+  --rojo: #E58A8A;
+
+  /* Tipografías: Inter = títulos, Arvo = botones, mono = números */
+  --f-titulos: "Inter", system-ui, sans-serif;
+  --f-botones: "Arvo", Georgia, serif;
+  --f-numeros: "JetBrains Mono", "Courier New", monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--f-titulos);
+  color: var(--negro);
+  background: var(--fondo);
+  display: flex;
+  min-height: 100vh;
+}
+
+/* ========== Barra lateral ========== */
+.sidebar {
+  width: 240px;
+  background: var(--azul);
+  padding: 1.5rem 2rem;
+  flex-shrink: 0;
+}
+.marca { font-family: var(--f-botones); font-size: 2.2rem; margin-bottom: 2rem; }
+.sidebar nav { display: flex; flex-direction: column; gap: .6rem; }
+.sidebar a, .sidebar summary {
+  color: var(--negro); text-decoration: none; font-size: 1.15rem; cursor: pointer;
+}
+.sidebar a.activo { font-weight: 700; }
+.sidebar a:hover, .sidebar summary:hover { text-decoration: underline; }
+.sidebar summary { font-family: var(--f-botones); }
+.sidebar details { display: flex; flex-direction: column; }
+.sidebar details[open] summary { margin-bottom: .25rem;}
+.sidebar a.sub { font-family: var(--f-botones); font-size: 1rem; margin-left: 1rem; padding: 2rem 0; margin: 1rem; margin-top: 1rem;}
+
+/* ========== Contenido ========== */
+.contenido { flex: 1; padding: 2rem 2.5rem; min-width: 0; }
+h1 { color: var(--azul); font-size: 2.2rem; margin: 0 0 1.5rem; }
+h2 { color: var(--azul); font-size: 1.4rem; margin: 0 0 .75rem; }
+.subtitulo { font-family: var(--f-botones); }
+
+.tarjeta {
+  background: var(--tarjeta);
+  border: 1px solid var(--gris);
+  border-radius: 18px;
+  padding: 1.25rem;
+}
+
+/* Tarjetas de resumen */
+.resumen { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 2rem; }
+.stat { width: 150px; display: flex; flex-direction: column; gap: .6rem; }
+.stat .etiqueta { color: var(--verde); font-size: 1.1rem; }
+.stat .numero { font-family: var(--f-numeros); font-size: 2rem; }
+
+/* Tablas */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; padding: .7rem .5rem; border-bottom: 2px solid var(--gris); }
+td { padding: .8rem .5rem; }
+.num { font-family: var(--f-numeros); }
+.centro { text-align: center; }
+.der { text-align: right; }
+.vacio { text-align: center; color: #888; }
+
+/* Botones */
+.btn {
+  font-family: var(--f-botones);
+  background: var(--azul-claro);
+  color: var(--verde);
+  border: 0; border-radius: 10px;
+  padding: .6rem 1.2rem; font-size: 1rem; cursor: pointer;
+}
+.btn.peligro { background: var(--rojo); color: var(--negro); }
+
+@media (max-width: 700px) {
+  body { flex-direction: column; }
+  .sidebar { width: 100%; }
+  .contenido { padding: 1.25rem; }
+}

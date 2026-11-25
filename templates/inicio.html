@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Gestión de Inventario</h1>
+
+<section class="resumen">
+  <div class="tarjeta stat"><span class="etiqueta">Productos</span><span class="numero">{{ productos }}</span></div>
+  <div class="tarjeta stat"><span class="etiqueta">Ventas</span><span class="numero">{{ ventas }}</span></div>
+  <div class="tarjeta stat"><span class="etiqueta">Compras</span><span class="numero">{{ compras }}</span></div>
+</section>
+
+<section class="tarjeta">
+  <h2>Historial de ventas:</h2>
+  <table>
+    <thead>
+      <tr><th>Fecha</th><th>Producto</th><th>Cantidad</th><th class="der">Total</th></tr>
+    </thead>
+    <tbody>
+      {% for v in ultimas_ventas %}
+      <tr>
+        <td class="num">{{ v.fecha | fecha }}</td>
+        <td>{{ v.producto }}</td>
+        <td class="num centro">{{ v.cantidad }}</td>
+        <td class="num der">{{ v.total | colones }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="vacio">Todavía no hay ventas registradas.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

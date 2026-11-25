@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Gestión de Inventario{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="marca">etirollos</div>
+    <nav>
+      <a href="{{ url_for('inicio') }}" class="{{ 'activo' if request.endpoint == 'inicio' }}">Inicio</a>
+      <a href="{{ url_for('productos') }}" class="{{ 'activo' if request.endpoint == 'productos' }}">Productos</a>
+      <a href="{{ url_for('proveedores') }}" class="{{ 'activo' if request.endpoint == 'proveedores' }}">Proveedores</a>
+
+      <details {{ 'open' if request.endpoint == 'compras' }}>
+        <summary>Compras</summary>
+        <a class="sub" href="{{ url_for('compras') }}#historial">Historial</a>
+        <a class="sub" href="{{ url_for('compras') }}#registrar">Registrar</a>
+      </details>
+
+      <details {{ 'open' if request.endpoint == 'ventas' }}>
+        <summary>Ventas</summary>
+        <a class="sub" href="{{ url_for('ventas') }}#historial">Historial</a>
+        <a class="sub" href="{{ url_for('ventas') }}#registrar">Registrar</a>
+      </details>
+    </nav>
+  </aside>
+
+  <main class="contenido">
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>
