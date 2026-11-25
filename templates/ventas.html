@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block titulo %}Ventas | Gestión de Inventario{% endblock %}
+{% block contenido %}
+<header class="cabecera-pagina">
+  <div><p class="eyebrow">Operaciones</p><h1>Ventas</h1></div>
+  <a class="btn" href="#registrar">Registrar venta</a>
+</header>
+
+<section class="tarjeta formulario-panel" id="registrar">
+  <div class="seccion-cabecera"><div><p class="eyebrow">Nueva operación</p><h2>Registrar venta</h2></div></div>
+  {% if not productos %}
+    <p class="nota">Primero agrega productos para poder registrar una venta.</p>
+  {% else %}
+  <form method="post" class="form-grid movimiento-form">
+    <label>Producto
+      <select name="producto_id" id="producto-venta" required>
+        {% for p in productos %}
+        <option value="{{ p.id }}" data-unidad="{{ p.se_vende_por }}" data-caja="{{ p.unidades_por_caja or 1 }}" data-stock="{{ p.stock }}" data-precio="{{ p.precio_venta }}">
+          {{ p.codigo }} · {{ p.nombre }} — stock: {{ p.stock }} unidades
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <label><span id="etiqueta-cantidad">Cantidad</span>
+      <input type="number" name="cantidad" min="1" step="1" required value="1">
+      <small id="ayuda-producto"></small>
+    </label>
+    <label>Fecha
+      <input type="date" name="fecha" value="{{ today or '' }}">
+    </label>
+    <div class="detalle-seleccion ancho-completo" id="detalle-venta"></div>
+    <div class="form-acciones ancho-completo"><button class="btn" type="submit">Guardar venta</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="tarjeta historial tabla-seccion" id="historial">
+  <div class="seccion-cabecera">
+    <div><p class="eyebrow">Movimientos</p><h2>Historial de ventas</h2></div>
+    <span class="contador">{{ ventas | length }} resultados</span>
+  </div>
+  <form method="get" class="filtros-fecha">
+    <label>Desde <input type="date" name="desde" value="{{ desde }}"></label>
+    <label>Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+    <button class="btn btn-pequeno" type="submit">Filtrar</button>
+    {% if desde or hasta %}<a class="enlace-secundario" href="{{ url_for('ventas') }}">Limpiar</a>{% endif %}
+  </form>
+  <div class="tabla-contenedor">
+    <table>
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Cantidad</th><th>Unidades descontadas</th><th class="der">Precio</th><th class="der">Total</th></tr></thead>
+      <tbody>
+      {% for v in ventas %}
+        <tr>
+          <td class="num">{{ v.fecha | fecha }}</td>
+          <td><strong>{{ v.codigo }} · {{ v.producto }}</strong></td>
+          <td class="num">{{ v.cantidad }} {{ "cajas" if v.presentacion == "caja" else "unidades" }}</td>
+          <td class="num">{{ v.unidades }}</td>
+          <td class="num der">{{ v.precio_unitario | colones }}</td>
+          <td class="num der total">{{ v.total | colones }}</td>
+        </tr>
+      {% else %}
+        <tr><td class="vacio" colspan="6">No hay ventas en el periodo seleccionado.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% if productos %}
+<script>
+  const productoVenta = document.getElementById("producto-venta");
+  const etiquetaCantidadVenta = document.getElementById("etiqueta-cantidad");
+  const ayudaProductoVenta = document.getElementById("ayuda-producto");
+  const detalleVenta = document.getElementById("detalle-venta");
+  function actualizarVenta() {
+    const opcion = productoVenta.options[productoVenta.selectedIndex];
+    const caja = opcion.dataset.unidad === "caja";
+    etiquetaCantidadVenta.textContent = caja ? "Cantidad de cajas" : "Cantidad de unidades";
+    ayudaProductoVenta.textContent = caja ? `${opcion.dataset.caja} unidades por caja` : "La cantidad se descuenta del inventario.";
+    detalleVenta.textContent = `Precio por ${caja ? "caja" : "unidad"}: ₡${Number(opcion.dataset.precio).toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
+  }
+  productoVenta.addEventListener("change", actualizarVenta);
+  actualizarVenta();
+</script>
+{% endif %}
+{% endblock %}

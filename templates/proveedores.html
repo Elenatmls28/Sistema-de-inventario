@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Proveedores | Gestión de Inventario{% endblock %}
+{% block contenido %}
+<header class="cabecera-pagina">
+  <div><p class="eyebrow">Contactos comerciales</p><h1>Proveedores</h1></div>
+  <a class="btn" href="#registrar">Agregar proveedor</a>
+</header>
+
+<section class="tarjeta formulario-panel" id="registrar">
+  <div class="seccion-cabecera">
+    <div>
+      <p class="eyebrow">{{ "Editar proveedor" if proveedor_editar else "Nuevo registro" }}</p>
+      <h2>{{ "Actualizar proveedor" if proveedor_editar else "Datos del proveedor" }}</h2>
+    </div>
+    {% if proveedor_editar %}<a class="enlace-secundario" href="{{ url_for('proveedores') }}">Cancelar edición</a>{% endif %}
+  </div>
+  <form method="post" class="form-grid">
+    {% if proveedor_editar %}<input type="hidden" name="proveedor_id" value="{{ proveedor_editar.id }}">{% endif %}
+    <label>Nombre
+      <input name="nombre" required maxlength="160" value="{{ proveedor_editar.nombre if proveedor_editar else '' }}" placeholder="Nombre comercial">
+    </label>
+    <label>Teléfono
+      <input name="telefono" maxlength="60" value="{{ proveedor_editar.telefono if proveedor_editar else '' }}" placeholder="Teléfono de contacto">
+    </label>
+    <label>Correo electrónico
+      <input type="email" name="correo" maxlength="160" value="{{ proveedor_editar.correo if proveedor_editar else '' }}" placeholder="contacto@empresa.com">
+    </label>
+    <label>Dirección
+      <input name="direccion" maxlength="240" value="{{ proveedor_editar.direccion if proveedor_editar else '' }}" placeholder="Dirección">
+    </label>
+    <div class="form-acciones ancho-completo"><button class="btn" type="submit">{{ "Guardar cambios" if proveedor_editar else "Guardar proveedor" }}</button></div>
+  </form>
+</section>
+
+<section class="tarjeta historial tabla-seccion">
+  <div class="seccion-cabecera">
+    <div><p class="eyebrow">Directorio</p><h2>Proveedores registrados</h2></div>
+    <span class="contador">{{ proveedores | length }} proveedores</span>
+  </div>
+  <div class="tabla-contenedor">
+    <table>
+      <thead><tr><th>Proveedor</th><th>Teléfono</th><th>Correo</th><th>Dirección</th><th></th></tr></thead>
+      <tbody>
+      {% for p in proveedores %}
+        <tr>
+          <td><strong>{{ p.nombre }}</strong></td>
+          <td>{{ p.telefono or "—" }}</td>
+          <td>{{ p.correo or "—" }}</td>
+          <td>{{ p.direccion or "—" }}</td>
+          <td><a class="enlace-secundario" href="{{ url_for('proveedores', editar=p.id) }}">Editar</a></td>
+        </tr>
+      {% else %}
+        <tr><td class="vacio" colspan="5">Aún no hay proveedores registrados.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

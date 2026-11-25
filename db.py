@@ -25,6 +25,51 @@ def close_db(e=None):
 def init_db():
     """Crea las tablas si todavía no existen."""
     con = sqlite3.connect(DATABASE)
-    with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
-        con.executescript(f.read())
-    con.close()
+    try:
+        with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
+            con.executescript(f.read())
+
+        # Mantiene compatibles las bases creadas con versiones anteriores.
+        additions = {
+            "ventas": {
+                "presentacion": "TEXT NOT NULL DEFAULT 'unidad'",
+                "unidades_por_presentacion": "INTEGER NOT NULL DEFAULT 1",
+                "unidades": "INTEGER NOT NULL DEFAULT 0",
+            },
+            "compras": {
+                "precio_unitario": "REAL NOT NULL DEFAULT 0",
+                "total": "REAL NOT NULL DEFAULT 0",
+            },
+        }
+        compras_anteriores = {
+            row[1]
+            for row in con.execute("PRAGMA table_info(compras)")
+        }
+        for table, columns in additions.items():
+            existing = {
+                row[1] for row in con.execute(f"PRAGMA table_info({table})")
+            }
+            for column, definition in columns.items():
+                if column not in existing:
+                    con.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
+                    )
+
+        if "precio_unitario" not in compras_anteriores:
+            con.execute(
+                """UPDATE compras
+                   SET precio_unitario = COALESCE(
+                       (SELECT precio_compra FROM productos
+                        WHERE productos.id = compras.producto_id), 0
+                   )"""
+            )
+        if "total" not in compras_anteriores:
+            con.execute(
+                "UPDATE compras SET total = unidades * precio_unitario"
+            )
+        con.execute(
+            "UPDATE ventas SET unidades = cantidad WHERE unidades = 0"
+        )
+        con.commit()
+    finally:
+        con.close()
