@@ -1,31 +1,56 @@
 {% extends "base.html" %}
 {% block contenido %}
-<h1>Gestión de Inventario</h1>
+<header class="cabecera-pagina">
+  <div>
+    <p class="eyebrow">Panel general</p>
+    <h1>Gestión de Inventario</h1>
+  </div>
+  <span class="estado"><span></span> Sistema operativo</span>
+</header>
 
 <section class="resumen">
-  <div class="tarjeta stat"><span class="etiqueta">Productos</span><span class="numero">{{ productos }}</span></div>
-  <div class="tarjeta stat"><span class="etiqueta">Ventas</span><span class="numero">{{ ventas }}</span></div>
-  <div class="tarjeta stat"><span class="etiqueta">Compras</span><span class="numero">{{ compras }}</span></div>
+  <article class="tarjeta stat">
+    <div class="stat-cabecera"><span class="etiqueta">Productos</span><span class="stat-icono">P</span></div>
+    <strong class="numero">{{ productos }}</strong>
+    <span class="stat-ayuda">Artículos registrados</span>
+  </article>
+  <article class="tarjeta stat">
+    <div class="stat-cabecera"><span class="etiqueta">Ventas</span><span class="stat-icono">V</span></div>
+    <strong class="numero">{{ ventas }}</strong>
+    <span class="stat-ayuda">Registradas · {{ total_ventas | colones }}</span>
+  </article>
+  <article class="tarjeta stat">
+    <div class="stat-cabecera"><span class="etiqueta">Compras</span><span class="stat-icono">C</span></div>
+    <strong class="numero">{{ compras }}</strong>
+    <span class="stat-ayuda">Registradas · {{ total_compras | colones }}</span>
+  </article>
 </section>
 
-<section class="tarjeta">
-  <h2>Historial de ventas:</h2>
-  <table>
-    <thead>
-      <tr><th>Fecha</th><th>Producto</th><th>Cantidad</th><th class="der">Total</th></tr>
-    </thead>
-    <tbody>
-      {% for v in ultimas_ventas %}
-      <tr>
-        <td class="num">{{ v.fecha | fecha }}</td>
-        <td>{{ v.producto }}</td>
-        <td class="num centro">{{ v.cantidad }}</td>
-        <td class="num der">{{ v.total | colones }}</td>
-      </tr>
-      {% else %}
-      <tr><td colspan="4" class="vacio">Todavía no hay ventas registradas.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<section class="tarjeta historial">
+  <div class="seccion-cabecera">
+    <div>
+      <p class="eyebrow">Actividad reciente</p>
+      <h2>Historial de ventas</h2>
+    </div>
+  </div>
+  <div class="tabla-contenedor">
+    <table>
+      <thead>
+        <tr><th>Fecha</th><th>Producto</th><th>Cantidad</th><th class="der">Total</th></tr>
+      </thead>
+      <tbody>
+        {% for v in ultimas_ventas %}
+        <tr>
+          <td class="num">{{ v.fecha | fecha }}</td>
+          <td><strong>{{ v.producto }}</strong></td>
+          <td class="num centro">{{ v.cantidad }} {{ "cajas" if v.presentacion == "caja" else "unidades" }}</td>
+          <td class="num der total">{{ v.total | colones }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="vacio">Todavía no hay ventas registradas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}

@@ -11,28 +11,48 @@
 </head>
 <body>
   <aside class="sidebar">
-    <div class="marca">etirollos</div>
-    <nav>
-      <a href="{{ url_for('inicio') }}" class="{{ 'activo' if request.endpoint == 'inicio' }}">Inicio</a>
-      <a href="{{ url_for('productos') }}" class="{{ 'activo' if request.endpoint == 'productos' }}">Productos</a>
-      <a href="{{ url_for('proveedores') }}" class="{{ 'activo' if request.endpoint == 'proveedores' }}">Proveedores</a>
+    <div class="marca">
+      <span class="marca-icono" aria-hidden="true">E</span>
+      <span>etirollos</span>
+    </div>
+    <nav aria-label="Navegacion principal">
+      <a href="{{ url_for('inicio') }}" class="{{ 'activo' if request.endpoint == 'inicio' }}"><span class="nav-icono">01</span>Inicio</a>
+      <a href="{{ url_for('productos') }}" class="{{ 'activo' if request.endpoint == 'productos' }}"><span class="nav-icono">02</span>Productos</a>
+      <a href="{{ url_for('proveedores') }}" class="{{ 'activo' if request.endpoint == 'proveedores' }}"><span class="nav-icono">03</span>Proveedores</a>
 
-      <details {{ 'open' if request.endpoint == 'compras' }}>
-        <summary>Compras</summary>
-        <a class="sub" href="{{ url_for('compras') }}#historial">Historial</a>
-        <a class="sub" href="{{ url_for('compras') }}#registrar">Registrar</a>
-      </details>
-
-      <details {{ 'open' if request.endpoint == 'ventas' }}>
-        <summary>Ventas</summary>
-        <a class="sub" href="{{ url_for('ventas') }}#historial">Historial</a>
-        <a class="sub" href="{{ url_for('ventas') }}#registrar">Registrar</a>
-      </details>
+      <a href="{{ url_for('compras') }}" class="{{ 'activo' if request.endpoint == 'compras' }}"><span class="nav-icono">04</span>Compras</a>
+      <a href="{{ url_for('ventas') }}" class="{{ 'activo' if request.endpoint == 'ventas' }}"><span class="nav-icono">05</span>Ventas</a>
     </nav>
+    <div class="sidebar-pie">Sistema de inventario</div>
   </aside>
 
   <main class="contenido">
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% if mensajes %}
+      <div class="avisos" role="status">
+        {% for categoria, mensaje in mensajes %}
+        <div class="aviso {{ categoria }}">{{ mensaje }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
     {% block contenido %}{% endblock %}
   </main>
+  <script>
+    document.querySelectorAll("[data-open-dialog]").forEach((boton) => {
+      boton.addEventListener("click", () => {
+        document.getElementById(boton.dataset.openDialog).showModal();
+      });
+    });
+    document.querySelectorAll("[data-close-dialog]").forEach((boton) => {
+      boton.addEventListener("click", () => {
+        boton.closest("dialog").close();
+      });
+    });
+    const dialogoInicial = document.getElementById(window.location.hash.slice(1));
+    if (dialogoInicial instanceof HTMLDialogElement) {
+      dialogoInicial.showModal();
+    }
+  </script>
 </body>
 </html>

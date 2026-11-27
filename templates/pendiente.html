@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block contenido %}
-<h1>{{ titulo }}</h1>
-<p class="subtitulo">Esta página la construimos en uno de los próximos pasos.</p>
+<header class="cabecera-pagina">
+  <div>
+    <p class="eyebrow">Módulo del sistema</p>
+    <h1>{{ titulo }}</h1>
+  </div>
+</header>
+<section class="tarjeta estado-modulo">
+  <span class="estado-icono">•••</span>
+  <h2>Próximamente</h2>
+  <p>Este módulo está preparado dentro del sistema y estará disponible en el siguiente desarrollo.</p>
+</section>
 {% endblock %}

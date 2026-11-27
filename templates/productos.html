@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block titulo %}Productos | Gestión de Inventario{% endblock %}
+{% block contenido %}
+<header class="cabecera-pagina">
+  <div>
+    <p class="eyebrow">Catálogo</p>
+    <h1>Productos</h1>
+  </div>
+  <a class="btn" href="#registrar">Agregar producto</a>
+</header>
+
+<section class="tarjeta formulario-panel" id="registrar">
+  <div class="seccion-cabecera">
+    <div>
+      <p class="eyebrow">{{ "Editar producto" if producto_editar else "Nuevo registro" }}</p>
+      <h2>{{ "Actualizar producto" if producto_editar else "Datos del producto" }}</h2>
+    </div>
+    {% if producto_editar %}<a class="enlace-secundario" href="{{ url_for('productos') }}">Cancelar edición</a>{% endif %}
+  </div>
+  <form method="post" class="form-grid">
+    {% if producto_editar %}<input type="hidden" name="producto_id" value="{{ producto_editar.id }}">{% endif %}
+    <label>Código
+      <input name="codigo" required maxlength="80" value="{{ producto_editar.codigo if producto_editar else '' }}" placeholder="Ej. PR-001">
+    </label>
+    <label>Nombre
+      <input name="nombre" required maxlength="160" value="{{ producto_editar.nombre if producto_editar else '' }}" placeholder="Nombre del producto">
+    </label>
+    <label class="ancho-completo">Descripción
+      <textarea name="descripcion" rows="2" placeholder="Descripción opcional">{{ producto_editar.descripcion if producto_editar else '' }}</textarea>
+    </label>
+    <label>Categoría
+      <input name="categoria" maxlength="100" value="{{ producto_editar.categoria if producto_editar and producto_editar.categoria else '' }}" placeholder="Escribe una nueva o existente">
+      <small>Si la categoría no existe, se creará al guardar.</small>
+    </label>
+    <label>Presentación de venta y compra
+      <select name="se_vende_por" id="presentacion-producto">
+        <option value="unidad" {{ 'selected' if not producto_editar or producto_editar.se_vende_por == 'unidad' }}>Por unidad</option>
+        <option value="caja" {{ 'selected' if producto_editar and producto_editar.se_vende_por == 'caja' }}>Por caja</option>
+      </select>
+    </label>
+    <label id="campo-unidades-caja">Unidades por caja
+      <input type="number" name="unidades_por_caja" min="1" value="{{ producto_editar.unidades_por_caja if producto_editar and producto_editar.unidades_por_caja else 1 }}">
+    </label>
+    <label>Precio de compra por unidad
+      <input type="number" name="precio_compra" min="0" step="0.01" required value="{{ producto_editar.precio_compra if producto_editar else '0.00' }}">
+    </label>
+    <label>Precio de venta por presentación
+      <input type="number" name="precio_venta" min="0" step="0.01" required value="{{ producto_editar.precio_venta if producto_editar else '0.00' }}">
+    </label>
+    <div class="form-acciones ancho-completo">
+      <button class="btn" type="submit">{{ "Guardar cambios" if producto_editar else "Guardar producto" }}</button>
+    </div>
+  </form>
+</section>
+
+<section class="tarjeta historial tabla-seccion">
+  <div class="seccion-cabecera">
+    <div><p class="eyebrow">Inventario</p><h2>Productos registrados</h2></div>
+    <span class="contador">{{ productos | length }} productos</span>
+  </div>
+  <div class="tabla-contenedor">
+    <table>
+      <thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Presentación</th><th>Stock (unidades)</th><th>Precio compra</th><th>Precio venta</th><th></th></tr></thead>
+      <tbody>
+      {% for p in productos %}
+        <tr>
+          <td class="num">{{ p.codigo }}</td>
+          <td><strong>{{ p.nombre }}</strong><small class="tabla-detalle">{{ p.descripcion or "" }}</small></td>
+          <td>{{ p.categoria or "—" }}</td>
+          <td>{{ "Caja de " ~ p.unidades_por_caja if p.se_vende_por == "caja" else "Unidad" }}</td>
+          <td class="num">{{ p.stock }}</td>
+          <td class="num">{{ p.precio_compra | colones }}</td>
+          <td class="num">{{ p.precio_venta | colones }}</td>
+          <td><a class="enlace-secundario" href="{{ url_for('productos', editar=p.id) }}">Editar</a></td>
+        </tr>
+      {% else %}
+        <tr><td class="vacio" colspan="8">Aún no hay productos. Usa el formulario para agregar el primero.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<script>
+  const presentacionProducto = document.getElementById("presentacion-producto");
+  const campoUnidadesCaja = document.getElementById("campo-unidades-caja");
+  function mostrarUnidadesCaja() {
+    campoUnidadesCaja.hidden = presentacionProducto.value !== "caja";
+  }
+  presentacionProducto.addEventListener("change", mostrarUnidadesCaja);
+  mostrarUnidadesCaja();
+</script>
+{% endblock %}
