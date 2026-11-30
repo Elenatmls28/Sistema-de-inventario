@@ -12,16 +12,15 @@
 <body>
   <aside class="sidebar">
     <div class="marca">
-      <span class="marca-icono" aria-hidden="true">E</span>
-      <span>etirollos</span>
+      <img src="{{ url_for('static', filename='logo.png') }}" alt="Etirollos">
     </div>
     <nav aria-label="Navegacion principal">
       <a href="{{ url_for('inicio') }}" class="{{ 'activo' if request.endpoint == 'inicio' }}"><span class="nav-icono">01</span>Inicio</a>
       <a href="{{ url_for('productos') }}" class="{{ 'activo' if request.endpoint == 'productos' }}"><span class="nav-icono">02</span>Productos</a>
       <a href="{{ url_for('proveedores') }}" class="{{ 'activo' if request.endpoint == 'proveedores' }}"><span class="nav-icono">03</span>Proveedores</a>
-
-      <a href="{{ url_for('compras') }}" class="{{ 'activo' if request.endpoint == 'compras' }}"><span class="nav-icono">04</span>Compras</a>
-      <a href="{{ url_for('ventas') }}" class="{{ 'activo' if request.endpoint == 'ventas' }}"><span class="nav-icono">05</span>Ventas</a>
+      <a href="{{ url_for('bodegas') }}" class="{{ 'activo' if request.endpoint == 'bodegas' }}"><span class="nav-icono">04</span>Bodegas</a>
+      <a href="{{ url_for('compras') }}" class="{{ 'activo' if request.endpoint == 'compras' }}"><span class="nav-icono">05</span>Compras</a>
+      <a href="{{ url_for('ventas') }}" class="{{ 'activo' if request.endpoint == 'ventas' }}"><span class="nav-icono">06</span>Ventas</a>
     </nav>
     <div class="sidebar-pie">Sistema de inventario</div>
   </aside>

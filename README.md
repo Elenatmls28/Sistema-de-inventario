@@ -44,22 +44,31 @@ Este comando solo carga los ejemplos cuando aún no hay productos.
    Puedes escribir una categoría nueva; se guardará automáticamente. La
    presentación puede ser por unidad o por caja. Para las cajas, indica las
    unidades que trae cada una.
-2. En **Proveedores**, agrega los datos de contacto.
-3. En **Compras**, elige un producto y proveedor. Registra el número de cajas o
-   unidades según la presentación del producto. La compra se guarda con el
-   precio de compra vigente y suma sus unidades al inventario.
-4. En **Ventas**, elige el producto y la cantidad. Si se vende por caja, la
-   cantidad se registra en cajas y se descuentan del inventario las unidades
-   incluidas en ellas. La venta usa el precio de venta vigente.
-5. En las páginas de compras y ventas, usa los campos **Desde** y **Hasta** para
+2. En **Proveedores**, agrega los datos de contacto y selecciona los productos
+   que ofrece.
+3. En **Bodegas**, registra cada ubicación donde guardas inventario.
+4. En **Compras**, selecciona proveedor, producto y bodega de entrada. Solo
+   aparecen los productos asignados al proveedor. La compra suma unidades al
+   stock de esa bodega y guarda el precio de compra vigente.
+5. En **Ventas**, elige la bodega de salida y luego un producto disponible allí.
+   Si se vende por caja, se descuentan las unidades incluidas en esas cajas.
+6. En **Productos**, cada fila tiene dos acciones: **Editar** modifica los datos
+   del catálogo y **Cambiar stock** establece el nuevo conteo para una bodega.
+   El ajuste requiere un motivo y queda registrado en la base de datos.
+7. En las páginas de compras y ventas, usa los campos **Desde** y **Hasta** para
    consultar el historial por fechas.
-6. **Inicio** muestra los conteos de productos, ventas y compras, los montos
+8. **Inicio** muestra los conteos de productos, ventas y compras, los montos
    acumulados y las ventas recientes.
 
 Los movimientos guardan el precio usado al registrarse. Actualizar el precio
 del catálogo no cambia ventas ni compras anteriores. En una base antigua, los
 precios de compras históricas se aproximan con el precio de compra actual del
 producto, porque las versiones anteriores no guardaban ese dato.
+
+Al iniciar, la aplicación crea una **Bodega principal** y asigna a ella el stock
+que ya existía. También conserva los historiales anteriores, asociándolos a esa
+bodega predeterminada. Se recomienda hacer una copia de seguridad antes de la
+primera ejecución de una versión nueva.
 
 ## Base de datos y copias de seguridad
 

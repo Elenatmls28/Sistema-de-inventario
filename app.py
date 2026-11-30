@@ -29,6 +29,16 @@ def entero_positivo(valor, campo):
     return numero
 
 
+def entero_no_negativo(valor, campo):
+    try:
+        numero = int(valor)
+    except (TypeError, ValueError):
+        raise ValueError(f"{campo} debe ser un número entero.")
+    if numero < 0:
+        raise ValueError(f"{campo} no puede ser negativo.")
+    return numero
+
+
 def precio_valido(valor, campo):
     try:
         numero = float(valor)
@@ -57,6 +67,18 @@ def categoria_id(con, nombre):
         return fila["id"]
     cursor = con.execute("INSERT INTO categorias (nombre) VALUES (?)", (nombre,))
     return cursor.lastrowid
+
+
+def sincronizar_stock_producto(con, producto_id):
+    con.execute(
+        """UPDATE productos
+           SET stock = COALESCE(
+               (SELECT SUM(stock) FROM inventario_bodegas
+                WHERE producto_id = ?), 0
+           )
+           WHERE id = ?""",
+        (producto_id, producto_id),
+    )
 
 
 def filtros_fecha():
@@ -162,12 +184,17 @@ def productos():
                     abort(404)
                 flash("Producto actualizado.", "success")
             else:
-                con.execute(
+                cursor = con.execute(
                     """INSERT INTO productos
                        (codigo, nombre, descripcion, categoria_id, se_vende_por,
                         unidades_por_caja, precio_compra, precio_venta)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     datos,
+                )
+                con.execute(
+                    """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
+                       SELECT ?, id, 0 FROM bodegas""",
+                    (cursor.lastrowid,),
                 )
                 flash("Producto agregado.", "success")
             con.commit()
@@ -190,14 +217,94 @@ def productos():
         ).fetchone()
         if producto_editar is None:
             abort(404)
+    stock_id = request.args.get("stock", type=int)
+    producto_stock = None
+    bodegas_producto = []
+    if stock_id is not None:
+        producto_stock = con.execute(
+            "SELECT id, codigo, nombre FROM productos WHERE id = ?", (stock_id,)
+        ).fetchone()
+        if producto_stock is None:
+            abort(404)
+        bodegas_producto = con.execute(
+            """SELECT b.id, b.nombre, COALESCE(i.stock, 0) AS stock
+               FROM bodegas b
+               LEFT JOIN inventario_bodegas i
+                 ON i.bodega_id = b.id AND i.producto_id = ?
+               ORDER BY b.nombre""",
+            (stock_id,),
+        ).fetchall()
     lista = con.execute(
-        """SELECT p.*, c.nombre AS categoria
+        """SELECT p.*, c.nombre AS categoria,
+                  (SELECT GROUP_CONCAT(b.nombre || ': ' || ib.stock, ' · ')
+                   FROM inventario_bodegas ib
+                   JOIN bodegas b ON b.id = ib.bodega_id
+                   WHERE ib.producto_id = p.id) AS existencias_bodegas
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
            ORDER BY p.nombre"""
     ).fetchall()
     return render_template(
-        "productos.html", productos=lista, producto_editar=producto_editar
+        "productos.html",
+        productos=lista,
+        producto_editar=producto_editar,
+        producto_stock=producto_stock,
+        bodegas_producto=bodegas_producto,
     )
+
+
+@app.post("/productos/<int:producto_id>/stock")
+def cambiar_stock(producto_id):
+    con = db.get_db()
+    try:
+        bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
+        stock_nuevo = entero_no_negativo(request.form.get("stock"), "Stock")
+        motivo = request.form.get("motivo", "").strip()
+        if not motivo:
+            raise ValueError("Indica el motivo del ajuste de stock.")
+        if con.execute(
+            "SELECT 1 FROM productos WHERE id = ?", (producto_id,)
+        ).fetchone() is None:
+            abort(404)
+        if con.execute(
+            "SELECT 1 FROM bodegas WHERE id = ?", (bodega_id,)
+        ).fetchone() is None:
+            raise ValueError("Selecciona una bodega válida.")
+
+        with con:
+            actual = con.execute(
+                """SELECT stock FROM inventario_bodegas
+                   WHERE producto_id = ? AND bodega_id = ?""",
+                (producto_id, bodega_id),
+            ).fetchone()
+            stock_anterior = actual["stock"] if actual else 0
+            con.execute(
+                """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(producto_id, bodega_id)
+                   DO UPDATE SET stock = excluded.stock""",
+                (producto_id, bodega_id, stock_nuevo),
+            )
+            sincronizar_stock_producto(con, producto_id)
+            con.execute(
+                """INSERT INTO ajustes_stock
+                   (producto_id, bodega_id, fecha, stock_anterior, stock_nuevo, motivo)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    producto_id,
+                    bodega_id,
+                    date.today().isoformat(),
+                    stock_anterior,
+                    stock_nuevo,
+                    motivo,
+                ),
+            )
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(
+            url_for("productos", stock=producto_id, _anchor="cambiar-stock")
+        )
+    flash("Stock actualizado y ajuste guardado.", "success")
+    return redirect(url_for("productos", _anchor="tabla-productos"))
 
 
 @app.route("/proveedores", methods=["GET", "POST"])
@@ -209,50 +316,170 @@ def proveedores():
         if not nombre:
             flash("El nombre del proveedor es obligatorio.", "error")
             return redirect(url_for("proveedores"))
+        try:
+            producto_ids = sorted({
+                entero_positivo(producto_id, "Producto")
+                for producto_id in request.form.getlist("producto_ids")
+            })
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for("proveedores"))
         datos = (
             nombre,
             request.form.get("telefono", "").strip(),
             request.form.get("correo", "").strip(),
             request.form.get("direccion", "").strip(),
         )
-        if proveedor_id:
-            try:
-                proveedor_id = entero_positivo(proveedor_id, "Proveedor")
-            except ValueError as error:
-                flash(str(error), "error")
-                return redirect(url_for("proveedores"))
-            actualizado = con.execute(
-                """UPDATE proveedores SET nombre=?, telefono=?, correo=?, direccion=?
-                   WHERE id=?""",
-                datos + (proveedor_id,),
-            )
-            if actualizado.rowcount != 1:
-                con.rollback()
-                abort(404)
-            flash("Proveedor actualizado.", "success")
-        else:
-            con.execute(
-                """INSERT INTO proveedores (nombre, telefono, correo, direccion)
-                   VALUES (?, ?, ?, ?)""",
-                datos,
-            )
-            flash("Proveedor agregado.", "success")
-        con.commit()
+        try:
+            with con:
+                if proveedor_id:
+                    proveedor_id = entero_positivo(proveedor_id, "Proveedor")
+                    actualizado = con.execute(
+                        """UPDATE proveedores
+                           SET nombre=?, telefono=?, correo=?, direccion=?
+                           WHERE id=?""",
+                        datos + (proveedor_id,),
+                    )
+                    if actualizado.rowcount != 1:
+                        abort(404)
+                    con.execute(
+                        "DELETE FROM proveedor_productos WHERE proveedor_id = ?",
+                        (proveedor_id,),
+                    )
+                    mensaje = "Proveedor actualizado."
+                else:
+                    cursor = con.execute(
+                        """INSERT INTO proveedores
+                           (nombre, telefono, correo, direccion)
+                           VALUES (?, ?, ?, ?)""",
+                        datos,
+                    )
+                    proveedor_id = cursor.lastrowid
+                    mensaje = "Proveedor agregado."
+                con.executemany(
+                    """INSERT INTO proveedor_productos (proveedor_id, producto_id)
+                       VALUES (?, ?)""",
+                    [(proveedor_id, producto_id) for producto_id in producto_ids],
+                )
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for("proveedores"))
+        except sqlite3.IntegrityError:
+            flash("Verifica que los productos seleccionados existan.", "error")
+            return redirect(url_for("proveedores"))
+        flash(mensaje, "success")
         return redirect(url_for("proveedores"))
 
     editar = request.args.get("editar", type=int)
     proveedor_editar = None
+    productos_asociados = set()
     if editar is not None:
         proveedor_editar = con.execute(
             "SELECT * FROM proveedores WHERE id = ?", (editar,)
         ).fetchone()
         if proveedor_editar is None:
             abort(404)
-    lista = con.execute("SELECT * FROM proveedores ORDER BY nombre").fetchall()
+        productos_asociados = {
+            row["producto_id"]
+            for row in con.execute(
+                "SELECT producto_id FROM proveedor_productos WHERE proveedor_id = ?",
+                (editar,),
+            ).fetchall()
+        }
+    catalogo = con.execute(
+        "SELECT id, codigo, nombre FROM productos ORDER BY nombre"
+    ).fetchall()
+    lista = con.execute(
+        """SELECT pr.*,
+                  GROUP_CONCAT(p.nombre, ', ') AS productos
+           FROM proveedores pr
+           LEFT JOIN proveedor_productos pp ON pp.proveedor_id = pr.id
+           LEFT JOIN productos p ON p.id = pp.producto_id
+           GROUP BY pr.id
+           ORDER BY pr.nombre"""
+    ).fetchall()
     return render_template(
         "proveedores.html",
         proveedores=lista,
         proveedor_editar=proveedor_editar,
+        productos=catalogo,
+        productos_asociados=productos_asociados,
+    )
+
+
+@app.route("/bodegas", methods=["GET", "POST"])
+def bodegas():
+    con = db.get_db()
+    if request.method == "POST":
+        nombre = request.form.get("nombre", "").strip()
+        bodega_id = request.form.get("bodega_id", "").strip()
+        if not nombre:
+            flash("El nombre de la bodega es obligatorio.", "error")
+            return redirect(url_for("bodegas"))
+        datos = (
+            nombre,
+            request.form.get("direccion", "").strip(),
+            request.form.get("telefono", "").strip(),
+            request.form.get("descripcion", "").strip(),
+        )
+        try:
+            if bodega_id:
+                bodega_id = entero_positivo(bodega_id, "Bodega")
+                actualizado = con.execute(
+                    """UPDATE bodegas
+                       SET nombre=?, direccion=?, telefono=?, descripcion=?
+                       WHERE id=?""",
+                    datos + (bodega_id,),
+                )
+                if actualizado.rowcount != 1:
+                    abort(404)
+                mensaje = "Bodega actualizada."
+            else:
+                cursor = con.execute(
+                    """INSERT INTO bodegas (nombre, direccion, telefono, descripcion)
+                       VALUES (?, ?, ?, ?)""",
+                    datos,
+                )
+                bodega_id = cursor.lastrowid
+                mensaje = "Bodega agregada."
+            con.execute(
+                """INSERT OR IGNORE INTO inventario_bodegas
+                   (producto_id, bodega_id, stock)
+                   SELECT id, ?, 0 FROM productos""",
+                (bodega_id,),
+            )
+            con.commit()
+        except ValueError as error:
+            con.rollback()
+            flash(str(error), "error")
+            return redirect(url_for("bodegas"))
+        except sqlite3.IntegrityError:
+            con.rollback()
+            flash("Ya existe una bodega con ese nombre.", "error")
+            return redirect(url_for("bodegas"))
+        flash(mensaje, "success")
+        return redirect(url_for("bodegas"))
+
+    editar = request.args.get("editar", type=int)
+    bodega_editar = None
+    if editar is not None:
+        bodega_editar = con.execute(
+            "SELECT * FROM bodegas WHERE id = ?", (editar,)
+        ).fetchone()
+        if bodega_editar is None:
+            abort(404)
+    lista = con.execute(
+        """SELECT b.*,
+                  COUNT(DISTINCT CASE WHEN ib.stock > 0 THEN ib.producto_id END)
+                    AS productos_con_stock,
+                  COALESCE(SUM(ib.stock), 0) AS unidades
+           FROM bodegas b
+           LEFT JOIN inventario_bodegas ib ON ib.bodega_id = b.id
+           GROUP BY b.id
+           ORDER BY b.nombre"""
+    ).fetchall()
+    return render_template(
+        "bodegas.html", bodegas=lista, bodega_editar=bodega_editar
     )
 
 
@@ -264,6 +491,7 @@ def ventas():
             producto_id = entero_positivo(
                 request.form.get("producto_id"), "Producto"
             )
+            bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
             cantidad = entero_positivo(request.form.get("cantidad"), "Cantidad")
             fecha_movimiento = fecha_valida(
                 request.form.get("fecha") or date.today().isoformat()
@@ -275,8 +503,13 @@ def ventas():
         producto = con.execute(
             "SELECT * FROM productos WHERE id = ?", (producto_id,)
         ).fetchone()
-        if producto is None:
-            flash("El producto seleccionado no existe.", "error")
+        inventario = con.execute(
+            """SELECT stock FROM inventario_bodegas
+               WHERE producto_id = ? AND bodega_id = ?""",
+            (producto_id, bodega_id),
+        ).fetchone()
+        if producto is None or inventario is None:
+            flash("Selecciona un producto y una bodega existentes.", "error")
             return redirect(url_for("ventas", _anchor="registrar"))
         presentacion = producto["se_vende_por"]
         por_presentacion = (
@@ -285,9 +518,9 @@ def ventas():
             else 1
         )
         unidades = cantidad * por_presentacion
-        if producto["stock"] < unidades:
+        if inventario["stock"] < unidades:
             flash(
-                f"Inventario insuficiente. Hay {producto['stock']} unidades "
+                f"Inventario insuficiente en esa bodega. Hay {inventario['stock']} unidades "
                 f"disponibles y se necesitan {unidades}.",
                 "error",
             )
@@ -297,17 +530,20 @@ def ventas():
         try:
             with con:
                 actualizacion = con.execute(
-                    """UPDATE productos SET stock = stock - ?
-                       WHERE id = ? AND stock >= ?""",
-                    (unidades, producto_id, unidades),
+                    """UPDATE inventario_bodegas SET stock = stock - ?
+                       WHERE producto_id = ? AND bodega_id = ? AND stock >= ?""",
+                    (unidades, producto_id, bodega_id, unidades),
                 )
                 if actualizacion.rowcount != 1:
-                    raise ValueError("El inventario cambió; verifica el stock e intenta de nuevo.")
+                    raise ValueError(
+                        "El inventario cambió; verifica el stock de la bodega e intenta de nuevo."
+                    )
+                sincronizar_stock_producto(con, producto_id)
                 con.execute(
                     """INSERT INTO ventas
                        (fecha, producto_id, cantidad, precio_unitario, total,
-                        presentacion, unidades_por_presentacion, unidades)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        presentacion, unidades_por_presentacion, unidades, bodega_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         fecha_movimiento,
                         producto_id,
@@ -317,6 +553,7 @@ def ventas():
                         presentacion,
                         por_presentacion,
                         unidades,
+                        bodega_id,
                     ),
                 )
         except ValueError as error:
@@ -335,21 +572,40 @@ def ventas():
         condiciones.append("v.fecha <= ?")
         parametros.append(hasta)
     historial = con.execute(
-        """SELECT v.*, p.codigo, p.nombre AS producto
+        """SELECT v.*, p.codigo, p.nombre AS producto, b.nombre AS bodega
            FROM ventas v JOIN productos p ON p.id = v.producto_id
+           JOIN bodegas b ON b.id = v.bodega_id
            WHERE """ + " AND ".join(condiciones) +
         " ORDER BY v.fecha DESC, v.id DESC",
         parametros,
     ).fetchall()
     productos_disponibles = con.execute(
-        """SELECT id, codigo, nombre, stock, se_vende_por, unidades_por_caja,
-                  precio_venta
+        """SELECT id, codigo, nombre, se_vende_por, unidades_por_caja, precio_venta
            FROM productos ORDER BY nombre"""
     ).fetchall()
+    bodegas_disponibles = con.execute(
+        "SELECT id, nombre FROM bodegas ORDER BY nombre"
+    ).fetchall()
+    existencias = con.execute(
+        "SELECT producto_id, bodega_id, stock FROM inventario_bodegas"
+    ).fetchall()
+    stock_por_producto = {}
+    for existencia in existencias:
+        stock_por_producto.setdefault(existencia["producto_id"], {})[
+            str(existencia["bodega_id"])
+        ] = existencia["stock"]
+    productos_venta = []
+    for producto in productos_disponibles:
+        datos_producto = dict(producto)
+        datos_producto["stock_bodegas"] = stock_por_producto.get(
+            producto["id"], {}
+        )
+        productos_venta.append(datos_producto)
     return render_template(
         "ventas.html",
         ventas=historial,
-        productos=productos_disponibles,
+        productos=productos_venta,
+        bodegas=bodegas_disponibles,
         desde=desde,
         hasta=hasta,
     )
@@ -366,6 +622,7 @@ def compras():
             proveedor_id = entero_positivo(
                 request.form.get("proveedor_id"), "Proveedor"
             )
+            bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
             cantidad = entero_positivo(request.form.get("cantidad"), "Cantidad")
             fecha_movimiento = fecha_valida(
                 request.form.get("fecha") or date.today().isoformat()
@@ -380,8 +637,19 @@ def compras():
         proveedor = con.execute(
             "SELECT id FROM proveedores WHERE id = ?", (proveedor_id,)
         ).fetchone()
-        if producto is None or proveedor is None:
-            flash("Selecciona un producto y un proveedor existentes.", "error")
+        bodega = con.execute(
+            "SELECT id FROM bodegas WHERE id = ?", (bodega_id,)
+        ).fetchone()
+        proveedor_lleva_producto = con.execute(
+            """SELECT 1 FROM proveedor_productos
+               WHERE proveedor_id = ? AND producto_id = ?""",
+            (proveedor_id, producto_id),
+        ).fetchone()
+        if producto is None or proveedor is None or bodega is None:
+            flash("Selecciona un producto, proveedor y bodega existentes.", "error")
+            return redirect(url_for("compras", _anchor="registrar"))
+        if proveedor_lleva_producto is None:
+            flash("Ese proveedor no tiene asignado el producto seleccionado.", "error")
             return redirect(url_for("compras", _anchor="registrar"))
         unidades_por_caja = (
             producto["unidades_por_caja"] or 1
@@ -395,8 +663,8 @@ def compras():
             con.execute(
                 """INSERT INTO compras
                    (fecha, producto_id, proveedor_id, cajas, unidades_por_caja,
-                    unidades, precio_unitario, total)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    unidades, precio_unitario, total, bodega_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     fecha_movimiento,
                     producto_id,
@@ -406,7 +674,15 @@ def compras():
                     unidades,
                     precio,
                     total,
+                    bodega_id,
                 ),
+            )
+            con.execute(
+                """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(producto_id, bodega_id)
+                   DO UPDATE SET stock = stock + excluded.stock""",
+                (producto_id, bodega_id, unidades),
             )
             con.execute(
                 "UPDATE productos SET stock = stock + ? WHERE id = ?",
@@ -425,26 +701,36 @@ def compras():
         condiciones.append("c.fecha <= ?")
         parametros.append(hasta)
     historial = con.execute(
-        """SELECT c.*, p.codigo, p.nombre AS producto, pr.nombre AS proveedor
+        """SELECT c.*, p.codigo, p.nombre AS producto, pr.nombre AS proveedor,
+                  b.nombre AS bodega
            FROM compras c
            JOIN productos p ON p.id = c.producto_id
            JOIN proveedores pr ON pr.id = c.proveedor_id
+           JOIN bodegas b ON b.id = c.bodega_id
            WHERE """ + " AND ".join(condiciones) +
         " ORDER BY c.fecha DESC, c.id DESC",
         parametros,
     ).fetchall()
     productos_disponibles = con.execute(
-        """SELECT id, codigo, nombre, stock, se_vende_por, unidades_por_caja
-           FROM productos ORDER BY nombre"""
+        """SELECT p.id, p.codigo, p.nombre, p.se_vende_por, p.unidades_por_caja,
+                  p.precio_compra, GROUP_CONCAT(pp.proveedor_id) AS proveedores_ids
+           FROM productos p
+           LEFT JOIN proveedor_productos pp ON pp.producto_id = p.id
+           GROUP BY p.id
+           ORDER BY p.nombre"""
     ).fetchall()
     proveedores_disponibles = con.execute(
         "SELECT id, nombre FROM proveedores ORDER BY nombre"
+    ).fetchall()
+    bodegas_disponibles = con.execute(
+        "SELECT id, nombre FROM bodegas ORDER BY nombre"
     ).fetchall()
     return render_template(
         "compras.html",
         compras=historial,
         productos=productos_disponibles,
         proveedores=proveedores_disponibles,
+        bodegas=bodegas_disponibles,
         desde=desde,
         hasta=hasta,
     )

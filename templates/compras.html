@@ -12,26 +12,33 @@
       <div><p class="eyebrow">Nueva operación</p><h2 id="titulo-registro-compra">Registrar compra</h2></div>
       <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
     </div>
-  {% if not productos or not proveedores %}
+  {% if not productos or not proveedores or not bodegas %}
     <p class="nota">
-      {% if not productos and not proveedores %}Agrega al menos un producto y un proveedor antes de registrar una compra.
-      {% elif not productos %}Agrega productos antes de registrar una compra.
-      {% else %}Agrega proveedores antes de registrar una compra.{% endif %}
+      {% if not productos %}Agrega productos antes de registrar una compra.
+      {% elif not proveedores %}Agrega proveedores antes de registrar una compra.
+      {% else %}Agrega bodegas antes de registrar una compra.{% endif %}
     </p>
   {% else %}
   <form method="post" class="form-grid movimiento-form">
     <label>Producto
       <select name="producto_id" id="producto-compra" required>
+        <option value="">Selecciona un producto</option>
         {% for p in productos %}
-        <option value="{{ p.id }}" data-unidad="{{ p.se_vende_por }}" data-caja="{{ p.unidades_por_caja or 1 }}" data-precio="{{ p.precio_compra }}">
+        <option value="{{ p.id }}" data-proveedores="{{ p.proveedores_ids or '' }}" data-unidad="{{ p.se_vende_por }}" data-caja="{{ p.unidades_por_caja or 1 }}" data-precio="{{ p.precio_compra }}">
           {{ p.codigo }} · {{ p.nombre }}
         </option>
         {% endfor %}
       </select>
     </label>
     <label>Proveedor
-      <select name="proveedor_id" required>
+      <select name="proveedor_id" id="proveedor-compra" required>
+        <option value="">Selecciona un proveedor</option>
         {% for p in proveedores %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Bodega de entrada
+      <select name="bodega_id" required>
+        {% for b in bodegas %}<option value="{{ b.id }}">{{ b.nombre }}</option>{% endfor %}
       </select>
     </label>
     <label><span id="etiqueta-cantidad-compra">Cantidad</span>
@@ -41,7 +48,7 @@
     <label>Fecha
       <input type="date" name="fecha" value="{{ today or '' }}">
     </label>
-    <div class="detalle-seleccion ancho-completo" id="detalle-compra"></div>
+    <div class="detalle-seleccion ancho-completo" id="detalle-compra">Selecciona un proveedor y un producto.</div>
     <div class="form-acciones ancho-completo"><button class="btn" type="submit">Guardar compra</button></div>
   </form>
   {% endif %}
@@ -61,40 +68,62 @@
   </form>
   <div class="tabla-contenedor">
     <table>
-      <thead><tr><th>Fecha</th><th>Producto</th><th>Proveedor</th><th>Presentación</th><th>Unidades ingresadas</th><th class="der">Precio / unidad</th><th class="der">Total</th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Proveedor</th><th>Bodega</th><th>Presentación</th><th>Unidades ingresadas</th><th class="der">Precio / unidad</th><th class="der">Total</th></tr></thead>
       <tbody>
       {% for c in compras %}
         <tr>
           <td class="num">{{ c.fecha | fecha }}</td>
           <td><strong>{{ c.codigo }} · {{ c.producto }}</strong></td>
           <td>{{ c.proveedor }}</td>
+          <td>{{ c.bodega }}</td>
           <td class="num">{{ c.cajas ~ " unidades" if c.unidades_por_caja == 1 else c.cajas ~ " cajas × " ~ c.unidades_por_caja }}</td>
           <td class="num">{{ c.unidades }}</td>
           <td class="num der">{{ c.precio_unitario | colones }}</td>
           <td class="num der total">{{ c.total | colones }}</td>
         </tr>
       {% else %}
-        <tr><td class="vacio" colspan="7">No hay compras en el periodo seleccionado.</td></tr>
+        <tr><td class="vacio" colspan="8">No hay compras en el periodo seleccionado.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
 </section>
-{% if productos and proveedores %}
+{% if productos and proveedores and bodegas %}
 <script>
+  const proveedorCompra = document.getElementById("proveedor-compra");
   const productoCompra = document.getElementById("producto-compra");
   const etiquetaCantidadCompra = document.getElementById("etiqueta-cantidad-compra");
   const ayudaCompra = document.getElementById("ayuda-compra");
   const detalleCompra = document.getElementById("detalle-compra");
+  function filtrarProductosCompra() {
+    const proveedorId = proveedorCompra.value;
+    let primerDisponible = null;
+    Array.from(productoCompra.options).slice(1).forEach((opcion) => {
+      const proveedores = opcion.dataset.proveedores.split(",").filter(Boolean);
+      opcion.hidden = !proveedores.includes(proveedorId);
+      if (!opcion.hidden && primerDisponible === null) primerDisponible = opcion;
+    });
+    if (productoCompra.selectedOptions[0]?.hidden || !productoCompra.value) {
+      productoCompra.value = primerDisponible ? primerDisponible.value : "";
+    }
+    actualizarCompra();
+  }
   function actualizarCompra() {
     const opcion = productoCompra.options[productoCompra.selectedIndex];
+    if (!opcion || !opcion.value) {
+      detalleCompra.textContent = proveedorCompra.value
+        ? "Este proveedor no tiene productos asignados."
+        : "Selecciona un proveedor y un producto.";
+      return;
+    }
     const caja = opcion.dataset.unidad === "caja";
     etiquetaCantidadCompra.textContent = caja ? "Cantidad de cajas" : "Cantidad de unidades";
     ayudaCompra.textContent = caja ? `${opcion.dataset.caja} unidades por caja` : "La cantidad se suma al inventario.";
     detalleCompra.textContent = `Precio de compra por unidad: ₡${Number(opcion.dataset.precio).toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
+  proveedorCompra.addEventListener("change", filtrarProductosCompra);
   productoCompra.addEventListener("change", actualizarCompra);
-  actualizarCompra();
+  filtrarProductosCompra();
 </script>
 {% endif %}
 {% endblock %}

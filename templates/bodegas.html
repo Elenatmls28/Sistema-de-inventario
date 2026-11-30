@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block titulo %}Bodegas | Gestión de Inventario{% endblock %}
+{% block contenido %}
+<header class="cabecera-pagina">
+  <div><p class="eyebrow">Ubicaciones de inventario</p><h1>Bodegas</h1></div>
+  <button class="btn" type="button" data-open-dialog="registrar">Agregar bodega</button>
+</header>
+
+<dialog class="modal-registro" id="registrar" aria-labelledby="titulo-bodega">
+  <section class="tarjeta formulario-panel">
+    <div class="seccion-cabecera">
+      <div>
+        <p class="eyebrow">{{ "Editar bodega" if bodega_editar else "Nuevo registro" }}</p>
+        <h2 id="titulo-bodega">{{ "Actualizar bodega" if bodega_editar else "Agregar bodega" }}</h2>
+      </div>
+      <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
+    </div>
+    <form method="post" class="form-grid">
+      {% if bodega_editar %}<input type="hidden" name="bodega_id" value="{{ bodega_editar.id }}">{% endif %}
+      <label>Nombre
+        <input name="nombre" required maxlength="120" value="{{ bodega_editar.nombre if bodega_editar else '' }}" placeholder="Ej. Bodega central">
+      </label>
+      <label>Teléfono
+        <input name="telefono" maxlength="60" value="{{ bodega_editar.telefono if bodega_editar else '' }}" placeholder="Teléfono de contacto">
+      </label>
+      <label class="ancho-completo">Dirección
+        <input name="direccion" maxlength="240" value="{{ bodega_editar.direccion if bodega_editar else '' }}" placeholder="Dirección de la bodega">
+      </label>
+      <label class="ancho-completo">Descripción
+        <textarea name="descripcion" rows="2" placeholder="Notas opcionales">{{ bodega_editar.descripcion if bodega_editar else '' }}</textarea>
+      </label>
+      <div class="form-acciones ancho-completo"><button class="btn" type="submit">{{ "Guardar cambios" if bodega_editar else "Guardar bodega" }}</button></div>
+    </form>
+  </section>
+</dialog>
+
+<section class="tarjeta historial tabla-seccion">
+  <div class="seccion-cabecera">
+    <div><p class="eyebrow">Ubicaciones</p><h2>Bodegas registradas</h2></div>
+    <span class="contador">{{ bodegas | length }} bodegas</span>
+  </div>
+  <div class="tabla-contenedor">
+    <table>
+      <thead><tr><th>Bodega</th><th>Dirección</th><th>Teléfono</th><th>Productos con stock</th><th>Unidades</th><th>Descripción</th><th>Acciones</th></tr></thead>
+      <tbody>
+      {% for b in bodegas %}
+        <tr>
+          <td><strong>{{ b.nombre }}</strong></td>
+          <td>{{ b.direccion or "—" }}</td>
+          <td>{{ b.telefono or "—" }}</td>
+          <td class="num">{{ b.productos_con_stock }}</td>
+          <td class="num">{{ b.unidades }}</td>
+          <td>{{ b.descripcion or "—" }}</td>
+          <td><a class="btn-secundario" href="{{ url_for('bodegas', editar=b.id, _anchor='registrar') }}">Editar</a></td>
+        </tr>
+      {% else %}
+        <tr><td class="vacio" colspan="7">Aún no hay bodegas registradas.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
