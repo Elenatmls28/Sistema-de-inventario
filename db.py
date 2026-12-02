@@ -35,10 +35,12 @@ def init_db():
                 "presentacion": "TEXT NOT NULL DEFAULT 'unidad'",
                 "unidades_por_presentacion": "INTEGER NOT NULL DEFAULT 1",
                 "unidades": "INTEGER NOT NULL DEFAULT 0",
+                "bodega_id": "INTEGER REFERENCES bodegas(id)",
             },
             "compras": {
                 "precio_unitario": "REAL NOT NULL DEFAULT 0",
                 "total": "REAL NOT NULL DEFAULT 0",
+                "bodega_id": "INTEGER REFERENCES bodegas(id)",
             },
         }
         compras_anteriores = {
@@ -55,6 +57,33 @@ def init_db():
                         f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
                     )
 
+        con.execute(
+            """INSERT OR IGNORE INTO bodegas
+               (nombre, descripcion) VALUES ('Bodega principal', 'Bodega predeterminada')"""
+        )
+        bodega_principal = con.execute(
+            "SELECT id FROM bodegas WHERE nombre = 'Bodega principal'"
+        ).fetchone()[0]
+
+        con.execute(
+            "UPDATE compras SET bodega_id = ? WHERE bodega_id IS NULL",
+            (bodega_principal,),
+        )
+        con.execute(
+            "UPDATE ventas SET bodega_id = ? WHERE bodega_id IS NULL",
+            (bodega_principal,),
+        )
+        con.execute(
+            """INSERT OR IGNORE INTO inventario_bodegas
+               (producto_id, bodega_id, stock)
+               SELECT id, ?, stock FROM productos""",
+            (bodega_principal,),
+        )
+        con.execute(
+            """INSERT OR IGNORE INTO proveedor_productos (proveedor_id, producto_id)
+               SELECT DISTINCT proveedor_id, producto_id FROM compras"""
+        )
+
         if "precio_unitario" not in compras_anteriores:
             con.execute(
                 """UPDATE compras
@@ -69,6 +98,13 @@ def init_db():
             )
         con.execute(
             "UPDATE ventas SET unidades = cantidad WHERE unidades = 0"
+        )
+        con.execute(
+            """UPDATE productos
+               SET stock = COALESCE(
+                   (SELECT SUM(stock) FROM inventario_bodegas
+                    WHERE inventario_bodegas.producto_id = productos.id), 0
+               )"""
         )
         con.commit()
     finally:

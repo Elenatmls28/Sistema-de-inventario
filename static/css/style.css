@@ -51,6 +51,13 @@ body {
   letter-spacing: -.3px;
 }
 
+.marca img {
+  display: block;
+  width: 100%;
+  max-width: 188px;
+  height: auto;
+}
+
 .marca-icono {
   width: 38px;
   height: 38px;
@@ -509,6 +516,10 @@ tbody tr:hover td {
   overflow: auto;
 }
 
+.modal-estrecho {
+  width: min(520px, calc(100% - 32px));
+}
+
 .modal-registro::backdrop {
   background: rgba(15, 29, 40, .58);
   backdrop-filter: blur(2px);
@@ -574,6 +585,64 @@ tbody tr:hover td {
   resize: vertical;
 }
 
+.form-grid .seleccion-productos {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #dce3e7;
+  border-radius: 9px;
+}
+
+.seleccion-productos legend {
+  padding: 0 6px;
+  color: #53636e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.checks-productos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.form-grid .check-producto {
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px;
+  border-radius: 7px;
+  background: #f7f9fa;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.form-grid .check-producto input {
+  width: 15px;
+  min-width: 15px;
+  height: 15px;
+  min-height: 15px;
+  margin: 1px 0 0;
+  padding: 0;
+  accent-color: var(--blue);
+}
+
+.check-producto strong {
+  color: var(--blue);
+}
+
+.ayuda-formulario {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .form-grid input:focus,
 .form-grid select:focus,
 .form-grid textarea:focus,
@@ -621,6 +690,40 @@ tbody tr:hover td {
   min-height: 38px;
   padding: 8px 13px;
   font-size: 12px;
+}
+
+.btn-secundario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid #dce3e7;
+  border-radius: 7px;
+  color: var(--blue);
+  background: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: .18s ease;
+}
+
+.btn-secundario:hover {
+  border-color: #9abbd0;
+  background: #f2f8fb;
+}
+
+.acciones-tabla {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.producto-seleccionado {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .enlace-secundario {
@@ -711,5 +814,9 @@ tbody tr:hover td {
 
   .filtros-fecha {
     padding: 14px 16px;
+  }
+
+  .checks-productos {
+    grid-template-columns: 1fr;
   }
 }
