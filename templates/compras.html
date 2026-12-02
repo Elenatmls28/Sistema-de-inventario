@@ -120,7 +120,7 @@
   </form>
   <div class="tabla-contenedor">
     <table>
-      <thead><tr><th>Fecha</th><th>Producto</th><th>Proveedor</th><th>Bodega</th><th>Presentación</th><th>Unidades ingresadas</th><th class="der">Precio / unidad</th><th class="der">Total</th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Proveedor</th><th>Bodega</th><th>Presentación</th><th>Unidades ingresadas</th><th class="der">Precio / unidad</th><th class="der">Total</th><th>Acciones</th></tr></thead>
       <tbody>
       {% for c in compras %}
         <tr>
@@ -132,9 +132,14 @@
           <td class="num">{{ c.unidades }}</td>
           <td class="num der">{{ c.precio_unitario | colones }}</td>
           <td class="num der total">{{ c.total | colones }}</td>
+          <td>
+            <form method="post" action="{{ url_for('eliminar_compra', compra_id=c.id) }}" data-confirm="Se descontarán estas unidades del stock de la bodega. Si el stock es insuficiente, la operación no se completará. ¿Continuar?">
+              <button class="btn-secundario boton-eliminar" type="submit">Eliminar</button>
+            </form>
+          </td>
         </tr>
       {% else %}
-        <tr><td class="vacio" colspan="8">No hay compras en el periodo seleccionado.</td></tr>
+        <tr><td class="vacio" colspan="9">No hay compras en el periodo seleccionado.</td></tr>
       {% endfor %}
       </tbody>
     </table>

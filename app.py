@@ -276,6 +276,51 @@ def productos():
     )
 
 
+@app.post("/productos/<int:producto_id>/eliminar")
+def eliminar_producto(producto_id):
+    con = db.get_db()
+    producto = con.execute(
+        "SELECT id, stock FROM productos WHERE id = ?", (producto_id,)
+    ).fetchone()
+    if producto is None:
+        abort(404)
+
+    stock_bodegas = con.execute(
+        "SELECT COALESCE(SUM(stock), 0) FROM inventario_bodegas WHERE producto_id = ?",
+        (producto_id,),
+    ).fetchone()[0]
+    movimientos = con.execute(
+        """SELECT
+               (SELECT COUNT(*) FROM ventas WHERE producto_id = ?) +
+               (SELECT COUNT(*) FROM compras WHERE producto_id = ?) +
+               (SELECT COUNT(*) FROM ajustes_stock WHERE producto_id = ?)""",
+        (producto_id, producto_id, producto_id),
+    ).fetchone()[0]
+    if producto["stock"] != 0 or stock_bodegas != 0:
+        flash(
+            "No se puede eliminar: primero deja el stock en cero en todas las bodegas.",
+            "error",
+        )
+        return redirect(url_for("productos", _anchor="tabla-productos"))
+    if movimientos:
+        flash(
+            "No se puede eliminar: el producto tiene historial de compras, ventas o ajustes.",
+            "error",
+        )
+        return redirect(url_for("productos", _anchor="tabla-productos"))
+
+    with con:
+        con.execute(
+            "DELETE FROM proveedor_productos WHERE producto_id = ?", (producto_id,)
+        )
+        con.execute(
+            "DELETE FROM inventario_bodegas WHERE producto_id = ?", (producto_id,)
+        )
+        con.execute("DELETE FROM productos WHERE id = ?", (producto_id,))
+    flash("Producto eliminado.", "success")
+    return redirect(url_for("productos", _anchor="tabla-productos"))
+
+
 @app.post("/productos/<int:producto_id>/stock")
 def cambiar_stock(producto_id):
     con = db.get_db()
@@ -429,6 +474,33 @@ def proveedores():
         productos=catalogo,
         productos_asociados=productos_asociados,
     )
+
+
+@app.post("/proveedores/<int:proveedor_id>/eliminar")
+def eliminar_proveedor(proveedor_id):
+    con = db.get_db()
+    proveedor = con.execute(
+        "SELECT id FROM proveedores WHERE id = ?", (proveedor_id,)
+    ).fetchone()
+    if proveedor is None:
+        abort(404)
+    compras_asociadas = con.execute(
+        "SELECT COUNT(*) FROM compras WHERE proveedor_id = ?", (proveedor_id,)
+    ).fetchone()[0]
+    if compras_asociadas:
+        flash(
+            "No se puede eliminar: el proveedor tiene historial de compras.",
+            "error",
+        )
+        return redirect(url_for("proveedores"))
+
+    with con:
+        con.execute(
+            "DELETE FROM proveedor_productos WHERE proveedor_id = ?", (proveedor_id,)
+        )
+        con.execute("DELETE FROM proveedores WHERE id = ?", (proveedor_id,))
+    flash("Proveedor eliminado.", "success")
+    return redirect(url_for("proveedores"))
 
 
 @app.route("/bodegas", methods=["GET", "POST"])
@@ -635,6 +707,45 @@ def ventas():
     )
 
 
+@app.post("/ventas/<int:venta_id>/eliminar")
+def eliminar_venta(venta_id):
+    con = db.get_db()
+    venta = con.execute(
+        """SELECT producto_id, bodega_id, unidades
+           FROM ventas WHERE id = ? AND cancelada = 0""",
+        (venta_id,),
+    ).fetchone()
+    if venta is None:
+        abort(404)
+    if venta["bodega_id"] is None:
+        flash("No se puede eliminar: la venta no tiene una bodega asociada.", "error")
+        return redirect(url_for("ventas", _anchor="historial"))
+
+    try:
+        with con:
+            con.execute(
+                """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(producto_id, bodega_id)
+                   DO UPDATE SET stock = stock + excluded.stock""",
+                (venta["producto_id"], venta["bodega_id"], venta["unidades"]),
+            )
+            sincronizar_stock_producto(con, venta["producto_id"])
+            actualizada = con.execute(
+                """UPDATE ventas SET cancelada = 1
+                   WHERE id = ? AND cancelada = 0""",
+                (venta_id,),
+            )
+            if actualizada.rowcount != 1:
+                raise ValueError("La venta ya fue eliminada.")
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("ventas", _anchor="historial"))
+
+    flash("Venta eliminada del historial activo y stock restaurado.", "success")
+    return redirect(url_for("ventas", _anchor="historial"))
+
+
 @app.post("/compras/productos")
 def crear_producto_compra():
     con = db.get_db()
@@ -792,6 +903,64 @@ def compras():
         desde=desde,
         hasta=hasta,
     )
+
+
+@app.post("/compras/<int:compra_id>/eliminar")
+def eliminar_compra(compra_id):
+    con = db.get_db()
+    compra = con.execute(
+        """SELECT producto_id, bodega_id, unidades
+           FROM compras WHERE id = ? AND cancelada = 0""",
+        (compra_id,),
+    ).fetchone()
+    if compra is None:
+        abort(404)
+    if compra["bodega_id"] is None:
+        flash("No se puede eliminar: la compra no tiene una bodega asociada.", "error")
+        return redirect(url_for("compras", _anchor="historial"))
+
+    inventario = con.execute(
+        """SELECT stock FROM inventario_bodegas
+           WHERE producto_id = ? AND bodega_id = ?""",
+        (compra["producto_id"], compra["bodega_id"]),
+    ).fetchone()
+    if inventario is None or inventario["stock"] < compra["unidades"]:
+        flash(
+            "No se puede eliminar: el stock actual de esa bodega es insuficiente para revertir la compra.",
+            "error",
+        )
+        return redirect(url_for("compras", _anchor="historial"))
+
+    try:
+        with con:
+            actualizacion = con.execute(
+                """UPDATE inventario_bodegas SET stock = stock - ?
+                   WHERE producto_id = ? AND bodega_id = ? AND stock >= ?""",
+                (
+                    compra["unidades"],
+                    compra["producto_id"],
+                    compra["bodega_id"],
+                    compra["unidades"],
+                ),
+            )
+            if actualizacion.rowcount != 1:
+                raise ValueError(
+                    "El stock cambió; verifica el inventario de la bodega e intenta de nuevo."
+                )
+            sincronizar_stock_producto(con, compra["producto_id"])
+            actualizada = con.execute(
+                """UPDATE compras SET cancelada = 1
+                   WHERE id = ? AND cancelada = 0""",
+                (compra_id,),
+            )
+            if actualizada.rowcount != 1:
+                raise ValueError("La compra ya fue eliminada.")
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("compras", _anchor="historial"))
+
+    flash("Compra eliminada del historial activo y stock actualizado.", "success")
+    return redirect(url_for("compras", _anchor="historial"))
 
 
 if __name__ == "__main__":

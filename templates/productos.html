@@ -117,6 +117,9 @@
           <td class="acciones-tabla">
             <a class="btn-secundario" href="{{ url_for('productos', editar=p.id, _anchor='registrar') }}">Editar</a>
             <a class="btn-secundario" href="{{ url_for('productos', stock=p.id, _anchor='cambiar-stock') }}">Cambiar stock</a>
+            <form method="post" action="{{ url_for('eliminar_producto', producto_id=p.id) }}" data-confirm="Solo se eliminará si no tiene stock ni historial. ¿Continuar?">
+              <button class="btn-secundario boton-eliminar" type="submit">Eliminar</button>
+            </form>
           </td>
         </tr>
       {% else %}

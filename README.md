@@ -64,6 +64,15 @@ Este comando solo carga los ejemplos cuando aún no hay productos.
 8. **Inicio** muestra los conteos de productos, ventas y compras, los montos
    acumulados y las ventas recientes.
 
+Los botones **Eliminar** piden confirmación. Al eliminar una venta, sus unidades
+se devuelven a la bodega y la venta se marca como anulada. Al eliminar una
+compra, sus unidades se descuentan; si no hay suficiente stock para hacerlo sin
+dejar existencias negativas, la eliminación se rechaza. Los productos solo se
+eliminan si tienen stock cero y no tienen ventas, compras ni ajustes asociados.
+Los proveedores solo se eliminan si no tienen compras registradas. Las ventas y
+compras anuladas se conservan en la base de datos, pero no aparecen en los
+historiales normales ni en los totales.
+
 Los movimientos guardan el precio usado al registrarse. Actualizar el precio
 del catálogo no cambia ventas ni compras anteriores. En una base antigua, los
 precios de compras históricas se aproximan con el precio de compra actual del

@@ -62,7 +62,7 @@
   </form>
   <div class="tabla-contenedor">
     <table>
-      <thead><tr><th>Fecha</th><th>Producto</th><th>Bodega</th><th>Cantidad</th><th>Unidades descontadas</th><th class="der">Precio</th><th class="der">Total</th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Bodega</th><th>Cantidad</th><th>Unidades descontadas</th><th class="der">Precio</th><th class="der">Total</th><th>Acciones</th></tr></thead>
       <tbody>
       {% for v in ventas %}
         <tr>
@@ -73,9 +73,14 @@
           <td class="num">{{ v.unidades }}</td>
           <td class="num der">{{ v.precio_unitario | colones }}</td>
           <td class="num der total">{{ v.total | colones }}</td>
+          <td>
+            <form method="post" action="{{ url_for('eliminar_venta', venta_id=v.id) }}" data-confirm="Se devolverán estas unidades al stock de la bodega. ¿Continuar?">
+              <button class="btn-secundario boton-eliminar" type="submit">Eliminar</button>
+            </form>
+          </td>
         </tr>
       {% else %}
-        <tr><td class="vacio" colspan="7">No hay ventas en el periodo seleccionado.</td></tr>
+        <tr><td class="vacio" colspan="8">No hay ventas en el periodo seleccionado.</td></tr>
       {% endfor %}
       </tbody>
     </table>

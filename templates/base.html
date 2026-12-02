@@ -48,6 +48,13 @@
         boton.closest("dialog").close();
       });
     });
+    document.querySelectorAll("form[data-confirm]").forEach((formulario) => {
+      formulario.addEventListener("submit", (evento) => {
+        if (!window.confirm(formulario.dataset.confirm)) {
+          evento.preventDefault();
+        }
+      });
+    });
     const dialogoInicial = document.getElementById(window.location.hash.slice(1));
     if (dialogoInicial instanceof HTMLDialogElement) {
       dialogoInicial.showModal();
