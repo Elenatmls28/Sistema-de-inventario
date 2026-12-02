@@ -207,7 +207,15 @@ def productos():
                     abort(404)
                 flash("Producto actualizado.", "success")
             else:
-                insertar_producto(con, datos)
+                proveedor_id = None
+                proveedor_form = request.form.get("proveedor_id", "").strip()
+                if proveedor_form:
+                    proveedor_id = entero_positivo(proveedor_form, "Proveedor")
+                    if con.execute(
+                        "SELECT 1 FROM proveedores WHERE id = ?", (proveedor_id,)
+                    ).fetchone() is None:
+                        raise ValueError("Selecciona un proveedor existente.")
+                insertar_producto(con, datos, proveedor_id)
                 flash("Producto agregado.", "success")
             con.commit()
         except ValueError as error:
@@ -255,12 +263,16 @@ def productos():
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
            ORDER BY p.nombre"""
     ).fetchall()
+    proveedores = con.execute(
+        "SELECT id, nombre FROM proveedores ORDER BY nombre"
+    ).fetchall()
     return render_template(
         "productos.html",
         productos=lista,
         producto_editar=producto_editar,
         producto_stock=producto_stock,
         bodegas_producto=bodegas_producto,
+        proveedores=proveedores,
     )
 
 

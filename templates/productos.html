@@ -30,6 +30,17 @@
         <input name="categoria" maxlength="100" value="{{ producto_editar.categoria if producto_editar and producto_editar.categoria else '' }}" placeholder="Escribe una nueva o existente">
         <small>Si no existe, la categoría se crea al guardar.</small>
       </label>
+      {% if not producto_editar %}
+      <label>Proveedor
+        <select name="proveedor_id">
+          <option value="">Sin proveedor asignado</option>
+          {% for proveedor in proveedores %}
+          <option value="{{ proveedor.id }}">{{ proveedor.nombre }}</option>
+          {% endfor %}
+        </select>
+        <small>Si lo seleccionas, el producto quedará disponible para comprar con ese proveedor.</small>
+      </label>
+      {% endif %}
       <label>Presentación
         <select name="se_vende_por" id="presentacion-producto">
           <option value="unidad" {{ 'selected' if not producto_editar or producto_editar.se_vende_por == 'unidad' }}>Por unidad</option>
