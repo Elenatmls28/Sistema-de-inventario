@@ -796,6 +796,17 @@ tbody tr:hover td {
   background: #f2f8fb;
 }
 
+.boton-eliminar {
+  border-color: #e4baba;
+  color: #a34141;
+}
+
+.boton-eliminar:hover {
+  border-color: #d59191;
+  color: #873737;
+  background: #fff3f2;
+}
+
 .acciones-tabla {
   display: flex;
   align-items: center;
