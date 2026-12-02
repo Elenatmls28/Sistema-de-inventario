@@ -12,10 +12,9 @@
       <div><p class="eyebrow">Nueva operación</p><h2 id="titulo-registro-compra">Registrar compra</h2></div>
       <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
     </div>
-  {% if not productos or not proveedores or not bodegas %}
+  {% if not proveedores or not bodegas %}
     <p class="nota">
-      {% if not productos %}Agrega productos antes de registrar una compra.
-      {% elif not proveedores %}Agrega proveedores antes de registrar una compra.
+      {% if not proveedores %}Agrega proveedores antes de registrar una compra.
       {% else %}Agrega bodegas antes de registrar una compra.{% endif %}
     </p>
   {% else %}
@@ -30,6 +29,10 @@
         {% endfor %}
       </select>
     </label>
+    <div class="alta-producto-compra">
+      <button class="btn-secundario" id="abrir-alta-producto-compra" type="button" data-open-dialog="crear-producto-compra" disabled>Crear producto</button>
+      <small id="ayuda-alta-producto-compra">Selecciona un proveedor para asociarle el producto.</small>
+    </div>
     <label>Proveedor
       <select name="proveedor_id" id="proveedor-compra" required>
         <option value="">Selecciona un proveedor</option>
@@ -54,6 +57,51 @@
   {% endif %}
   </section>
 </dialog>
+
+{% if proveedores and bodegas %}
+<dialog class="modal-registro" id="crear-producto-compra" aria-labelledby="titulo-alta-producto-compra">
+  <section class="tarjeta formulario-panel">
+    <div class="seccion-cabecera">
+      <div><p class="eyebrow">Alta rápida</p><h2 id="titulo-alta-producto-compra">Crear producto para la compra</h2></div>
+      <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
+    </div>
+    <form id="form-alta-producto-compra" class="form-grid">
+      <p class="ayuda-formulario ancho-completo">El producto se agregará al catálogo y quedará asignado al proveedor seleccionado. Después podrás completar la compra.</p>
+      <label>Código
+        <input name="codigo" required maxlength="80" placeholder="Ej. PR-001">
+      </label>
+      <label>Nombre
+        <input name="nombre" required maxlength="160" placeholder="Nombre del producto">
+      </label>
+      <label class="ancho-completo">Descripción
+        <textarea name="descripcion" rows="2" placeholder="Descripción opcional"></textarea>
+      </label>
+      <label>Categoría
+        <input name="categoria" maxlength="100" placeholder="Escribe una nueva o existente">
+      </label>
+      <label>Presentación
+        <select name="se_vende_por" id="presentacion-alta-compra">
+          <option value="unidad">Por unidad</option>
+          <option value="caja">Por caja</option>
+        </select>
+      </label>
+      <label id="campo-unidades-alta-compra" hidden>Unidades por caja
+        <input type="number" name="unidades_por_caja" min="1" step="1" value="1">
+      </label>
+      <label>Precio de compra
+        <input type="number" name="precio_compra" min="0" step="0.01" required value="0.00">
+      </label>
+      <label>Precio de venta
+        <input type="number" name="precio_venta" min="0" step="0.01" required value="0.00">
+      </label>
+      <p class="aviso error ancho-completo" id="error-alta-producto-compra" role="alert" hidden></p>
+      <div class="form-acciones ancho-completo">
+        <button class="btn" type="submit">Guardar y seleccionar producto</button>
+      </div>
+    </form>
+  </section>
+</dialog>
+{% endif %}
 
 <section class="tarjeta historial tabla-seccion" id="historial">
   <div class="seccion-cabecera">
@@ -88,13 +136,17 @@
     </table>
   </div>
 </section>
-{% if productos and proveedores and bodegas %}
+{% if proveedores and bodegas %}
 <script>
   const proveedorCompra = document.getElementById("proveedor-compra");
   const productoCompra = document.getElementById("producto-compra");
   const etiquetaCantidadCompra = document.getElementById("etiqueta-cantidad-compra");
   const ayudaCompra = document.getElementById("ayuda-compra");
   const detalleCompra = document.getElementById("detalle-compra");
+  const botonAltaProducto = document.getElementById("abrir-alta-producto-compra");
+  const ayudaAltaProducto = document.getElementById("ayuda-alta-producto-compra");
+  const formularioAltaProducto = document.getElementById("form-alta-producto-compra");
+  const errorAltaProducto = document.getElementById("error-alta-producto-compra");
   function filtrarProductosCompra() {
     const proveedorId = proveedorCompra.value;
     let primerDisponible = null;
@@ -106,13 +158,17 @@
     if (productoCompra.selectedOptions[0]?.hidden || !productoCompra.value) {
       productoCompra.value = primerDisponible ? primerDisponible.value : "";
     }
+    botonAltaProducto.disabled = !proveedorId;
+    ayudaAltaProducto.textContent = proveedorId
+      ? "El producto nuevo se asignará a este proveedor."
+      : "Selecciona un proveedor para asociarle el producto.";
     actualizarCompra();
   }
   function actualizarCompra() {
     const opcion = productoCompra.options[productoCompra.selectedIndex];
     if (!opcion || !opcion.value) {
       detalleCompra.textContent = proveedorCompra.value
-        ? "Este proveedor no tiene productos asignados."
+        ? "Este proveedor no tiene productos asignados. Puedes crear uno aquí."
         : "Selecciona un proveedor y un producto.";
       return;
     }
@@ -123,6 +179,54 @@
   }
   proveedorCompra.addEventListener("change", filtrarProductosCompra);
   productoCompra.addEventListener("change", actualizarCompra);
+  const presentacionAltaCompra = document.getElementById("presentacion-alta-compra");
+  const campoUnidadesAltaCompra = document.getElementById("campo-unidades-alta-compra");
+  presentacionAltaCompra.addEventListener("change", () => {
+    campoUnidadesAltaCompra.hidden = presentacionAltaCompra.value !== "caja";
+  });
+  formularioAltaProducto.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    errorAltaProducto.hidden = true;
+    const datos = new FormData(formularioAltaProducto);
+    datos.set("proveedor_id", proveedorCompra.value);
+    const guardar = formularioAltaProducto.querySelector('button[type="submit"]');
+    guardar.disabled = true;
+    try {
+      const respuesta = await fetch("{{ url_for('crear_producto_compra') }}", {
+        method: "POST",
+        body: datos,
+        headers: {Accept: "application/json"}
+      });
+      let producto;
+      try {
+        producto = await respuesta.json();
+      } catch {
+        throw new Error(`El servidor no pudo completar la solicitud (HTTP ${respuesta.status}).`);
+      }
+      if (!respuesta.ok) {
+        throw new Error(producto.error || "No se pudo crear el producto.");
+      }
+      const opcion = document.createElement("option");
+      opcion.value = producto.id;
+      opcion.textContent = `${producto.codigo} · ${producto.nombre}`;
+      opcion.dataset.proveedores = String(producto.proveedor_id);
+      opcion.dataset.unidad = producto.se_vende_por;
+      opcion.dataset.caja = String(producto.unidades_por_caja);
+      opcion.dataset.precio = String(producto.precio_compra);
+      productoCompra.append(opcion);
+      proveedorCompra.value = String(producto.proveedor_id);
+      productoCompra.value = String(producto.id);
+      filtrarProductosCompra();
+      formularioAltaProducto.reset();
+      campoUnidadesAltaCompra.hidden = true;
+      document.getElementById("crear-producto-compra").close();
+    } catch (error) {
+      errorAltaProducto.textContent = error.message || "No se pudo crear el producto.";
+      errorAltaProducto.hidden = false;
+    } finally {
+      guardar.disabled = false;
+    }
+  });
   filtrarProductosCompra();
 </script>
 {% endif %}
