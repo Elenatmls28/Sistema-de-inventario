@@ -32,14 +32,20 @@
       <fieldset class="seleccion-productos ancho-completo">
         <legend>Productos que lleva</legend>
         {% if productos %}
-        <div class="checks-productos">
+        <div class="busqueda-productos-proveedor">
+          <label for="buscar-productos-proveedor">Buscar por código o nombre</label>
+          <input id="buscar-productos-proveedor" type="search" placeholder="Escribe nombre o código" autocomplete="off">
+          <small>Busca el producto y marca los que ofrece este proveedor.</small>
+        </div>
+        <div class="checks-productos" id="lista-productos-proveedor">
           {% for producto in productos %}
-          <label class="check-producto">
+          <label class="check-producto" data-producto="{{ producto.codigo }} {{ producto.nombre }}">
             <input type="checkbox" name="producto_ids" value="{{ producto.id }}" {{ 'checked' if producto.id in productos_asociados }}>
             <span><strong>{{ producto.codigo }}</strong> · {{ producto.nombre }}</span>
           </label>
           {% endfor %}
         </div>
+        <p class="ayuda-formulario" id="sin-productos-coincidentes" hidden>No hay productos que coincidan con la búsqueda.</p>
         {% else %}
         <p class="ayuda-formulario">Agrega productos antes de asignarlos a este proveedor.</p>
         {% endif %}
@@ -74,4 +80,26 @@
     </table>
   </div>
 </section>
+{% if productos %}
+<script>
+  const busquedaProductosProveedor = document.getElementById("buscar-productos-proveedor");
+  const filasProductosProveedor = Array.from(
+    document.querySelectorAll("#lista-productos-proveedor .check-producto")
+  );
+  const mensajeSinProductosProveedor = document.getElementById("sin-productos-coincidentes");
+  function normalizarBusquedaProveedor(valor) {
+    return valor.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  busquedaProductosProveedor.addEventListener("input", () => {
+    const termino = normalizarBusquedaProveedor(busquedaProductosProveedor.value);
+    let visibles = 0;
+    filasProductosProveedor.forEach((fila) => {
+      const coincide = normalizarBusquedaProveedor(fila.dataset.producto).includes(termino);
+      fila.hidden = !coincide;
+      if (coincide) visibles += 1;
+    });
+    mensajeSinProductosProveedor.hidden = !termino || visibles > 0;
+  });
+</script>
+{% endif %}
 {% endblock %}

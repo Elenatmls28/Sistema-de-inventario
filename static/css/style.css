@@ -669,6 +669,23 @@ tbody tr:hover td {
   overflow: auto;
 }
 
+.busqueda-productos-proveedor {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.busqueda-productos-proveedor label {
+  color: #53636e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.busqueda-productos-proveedor small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .form-grid .check-producto {
   min-width: 0;
   display: flex;
@@ -682,6 +699,10 @@ tbody tr:hover td {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.form-grid .check-producto[hidden] {
+  display: none;
 }
 
 .form-grid .check-producto input {

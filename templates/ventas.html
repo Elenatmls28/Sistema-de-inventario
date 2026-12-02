@@ -21,6 +21,10 @@
         {% for b in bodegas %}<option value="{{ b.id }}">{{ b.nombre }}</option>{% endfor %}
       </select>
     </label>
+    <p class="ayuda-formulario ancho-completo">Selecciona primero la bodega: el buscador solo mostrará productos con stock disponible en esa ubicación.</p>
+    <label>Buscar producto
+      <input id="buscar-producto-venta" type="search" placeholder="Escribe nombre o código" autocomplete="off">
+    </label>
     <label>Producto
       <select name="producto_id" id="producto-venta" required>
         <option value="">Selecciona un producto</option>
@@ -81,26 +85,38 @@
 <script>
   const bodegaVenta = document.getElementById("bodega-venta");
   const productoVenta = document.getElementById("producto-venta");
+  const busquedaProductoVenta = document.getElementById("buscar-producto-venta");
   const etiquetaCantidadVenta = document.getElementById("etiqueta-cantidad");
   const ayudaProductoVenta = document.getElementById("ayuda-producto");
   const detalleVenta = document.getElementById("detalle-venta");
+  let productosDisponiblesVenta = 0;
+  function normalizarBusquedaVenta(valor) {
+    return valor.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
   function filtrarProductosVenta() {
     const bodegaId = bodegaVenta.value;
-    let primerDisponible = null;
+    const termino = normalizarBusquedaVenta(busquedaProductoVenta.value);
+    productosDisponiblesVenta = 0;
     Array.from(productoVenta.options).slice(1).forEach((opcion) => {
       const existencias = JSON.parse(opcion.dataset.stocks || "{}");
-      opcion.hidden = Number(existencias[bodegaId] || 0) <= 0;
-      if (!opcion.hidden && primerDisponible === null) primerDisponible = opcion;
+      const tieneStock = Number(existencias[bodegaId] || 0) > 0;
+      const coincideTexto = normalizarBusquedaVenta(opcion.textContent).includes(termino);
+      opcion.hidden = !tieneStock || !coincideTexto;
+      if (!opcion.hidden) productosDisponiblesVenta += 1;
     });
-    if (productoVenta.selectedOptions[0]?.hidden || !productoVenta.value) {
-      productoVenta.value = primerDisponible ? primerDisponible.value : "";
+    if (productoVenta.selectedOptions[0]?.hidden) {
+      productoVenta.value = "";
     }
     actualizarVenta();
   }
   function actualizarVenta() {
     const opcion = productoVenta.options[productoVenta.selectedIndex];
     if (!opcion || !opcion.value) {
-      detalleVenta.textContent = "No hay productos con stock en esta bodega.";
+      detalleVenta.textContent = productosDisponiblesVenta
+        ? "Selecciona un producto de la lista."
+        : busquedaProductoVenta.value.trim()
+          ? "No hay productos con stock que coincidan con la búsqueda en esta bodega."
+          : "No hay productos con stock en esta bodega.";
       return;
     }
     const caja = opcion.dataset.unidad === "caja";
@@ -111,6 +127,7 @@
     detalleVenta.textContent = `Stock en bodega: ${stock} unidades · Precio por ${caja ? "caja" : "unidad"}: ₡${Number(opcion.dataset.precio).toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
   bodegaVenta.addEventListener("change", filtrarProductosVenta);
+  busquedaProductoVenta.addEventListener("input", filtrarProductosVenta);
   productoVenta.addEventListener("change", actualizarVenta);
   filtrarProductosVenta();
 </script>

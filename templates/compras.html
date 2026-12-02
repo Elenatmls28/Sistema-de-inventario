@@ -19,6 +19,16 @@
     </p>
   {% else %}
   <form method="post" class="form-grid movimiento-form">
+    <label>Proveedor
+      <select name="proveedor_id" id="proveedor-compra" required>
+        <option value="">Selecciona un proveedor</option>
+        {% for p in proveedores %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
+      </select>
+    </label>
+    <p class="ayuda-formulario ancho-completo">Selecciona primero al proveedor: así el buscador mostrará solo los productos que ofrece.</p>
+    <label>Buscar producto
+      <input id="buscar-producto-compra" type="search" placeholder="Escribe nombre o código" autocomplete="off">
+    </label>
     <label>Producto
       <select name="producto_id" id="producto-compra" required>
         <option value="">Selecciona un producto</option>
@@ -33,12 +43,6 @@
       <button class="btn-secundario" id="abrir-alta-producto-compra" type="button" data-open-dialog="crear-producto-compra" disabled>Crear producto</button>
       <small id="ayuda-alta-producto-compra">Selecciona un proveedor para asociarle el producto.</small>
     </div>
-    <label>Proveedor
-      <select name="proveedor_id" id="proveedor-compra" required>
-        <option value="">Selecciona un proveedor</option>
-        {% for p in proveedores %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
-      </select>
-    </label>
     <label>Bodega de entrada
       <select name="bodega_id" required>
         {% for b in bodegas %}<option value="{{ b.id }}">{{ b.nombre }}</option>{% endfor %}
@@ -139,6 +143,7 @@
 {% if proveedores and bodegas %}
 <script>
   const proveedorCompra = document.getElementById("proveedor-compra");
+  const busquedaProductoCompra = document.getElementById("buscar-producto-compra");
   const productoCompra = document.getElementById("producto-compra");
   const etiquetaCantidadCompra = document.getElementById("etiqueta-cantidad-compra");
   const ayudaCompra = document.getElementById("ayuda-compra");
@@ -147,16 +152,23 @@
   const ayudaAltaProducto = document.getElementById("ayuda-alta-producto-compra");
   const formularioAltaProducto = document.getElementById("form-alta-producto-compra");
   const errorAltaProducto = document.getElementById("error-alta-producto-compra");
+  let productosDisponiblesCompra = 0;
+  let terminoBusquedaCompra = "";
+  function normalizarBusquedaCompra(valor) {
+    return valor.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
   function filtrarProductosCompra() {
     const proveedorId = proveedorCompra.value;
-    let primerDisponible = null;
+    terminoBusquedaCompra = normalizarBusquedaCompra(busquedaProductoCompra.value);
+    productosDisponiblesCompra = 0;
     Array.from(productoCompra.options).slice(1).forEach((opcion) => {
       const proveedores = opcion.dataset.proveedores.split(",").filter(Boolean);
-      opcion.hidden = !proveedores.includes(proveedorId);
-      if (!opcion.hidden && primerDisponible === null) primerDisponible = opcion;
+      const coincideTexto = normalizarBusquedaCompra(opcion.textContent).includes(terminoBusquedaCompra);
+      opcion.hidden = !proveedorId || !proveedores.includes(proveedorId) || !coincideTexto;
+      if (!opcion.hidden) productosDisponiblesCompra += 1;
     });
-    if (productoCompra.selectedOptions[0]?.hidden || !productoCompra.value) {
-      productoCompra.value = primerDisponible ? primerDisponible.value : "";
+    if (productoCompra.selectedOptions[0]?.hidden) {
+      productoCompra.value = "";
     }
     botonAltaProducto.disabled = !proveedorId;
     ayudaAltaProducto.textContent = proveedorId
@@ -167,9 +179,15 @@
   function actualizarCompra() {
     const opcion = productoCompra.options[productoCompra.selectedIndex];
     if (!opcion || !opcion.value) {
-      detalleCompra.textContent = proveedorCompra.value
-        ? "Este proveedor no tiene productos asignados. Puedes crear uno aquí."
-        : "Selecciona un proveedor y un producto.";
+      if (!proveedorCompra.value) {
+        detalleCompra.textContent = "Selecciona primero un proveedor para ver sus productos.";
+      } else if (!productosDisponiblesCompra) {
+        detalleCompra.textContent = terminoBusquedaCompra
+          ? "No hay productos de este proveedor que coincidan con la búsqueda."
+          : "Este proveedor no tiene productos asignados. Puedes crear uno aquí.";
+      } else {
+        detalleCompra.textContent = "Selecciona un producto de la lista.";
+      }
       return;
     }
     const caja = opcion.dataset.unidad === "caja";
@@ -178,6 +196,7 @@
     detalleCompra.textContent = `Precio de compra por unidad: ₡${Number(opcion.dataset.precio).toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
   proveedorCompra.addEventListener("change", filtrarProductosCompra);
+  busquedaProductoCompra.addEventListener("input", filtrarProductosCompra);
   productoCompra.addEventListener("change", actualizarCompra);
   const presentacionAltaCompra = document.getElementById("presentacion-alta-compra");
   const campoUnidadesAltaCompra = document.getElementById("campo-unidades-alta-compra");
@@ -215,6 +234,7 @@
       opcion.dataset.precio = String(producto.precio_compra);
       productoCompra.append(opcion);
       proveedorCompra.value = String(producto.proveedor_id);
+      busquedaProductoCompra.value = "";
       productoCompra.value = String(producto.id);
       filtrarProductosCompra();
       formularioAltaProducto.reset();

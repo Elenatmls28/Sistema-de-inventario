@@ -44,16 +44,18 @@ Este comando solo carga los ejemplos cuando aún no hay productos.
    Usa la barra de búsqueda para encontrar productos por nombre. Puedes escribir
    una categoría nueva; se guardará automáticamente. La presentación puede ser
    por unidad o por caja. Para las cajas, indica las unidades que trae cada una.
+   Al crear un producto, puedes asignarle un proveedor.
 2. En **Proveedores**, agrega los datos de contacto y selecciona los productos
-   que ofrece.
+   que ofrece. Usa el buscador de la lista para encontrar productos por código
+   o nombre.
 3. En **Bodegas**, registra cada ubicación donde guardas inventario.
-4. En **Compras**, selecciona proveedor, producto y bodega de entrada. Solo
-   aparecen los productos asignados al proveedor. Si el producto no existe,
-   selecciónalo y usa **Crear producto** en el formulario; quedará asociado a
-   ese proveedor y podrás completar la compra. La compra suma unidades al stock
-   de esa bodega y guarda el precio de compra vigente.
-5. En **Ventas**, elige la bodega de salida y luego un producto disponible allí.
-   Si se vende por caja, se descuentan las unidades incluidas en esas cajas.
+4. En **Compras**, selecciona primero el proveedor y luego busca por código o
+   nombre. Solo aparecen los productos asignados a ese proveedor. Si el producto
+   no existe, usa **Crear producto** en el formulario; quedará asociado y podrás
+   completar la compra. La compra suma unidades a la bodega elegida.
+5. En **Ventas**, elige primero la bodega de salida y busca el producto por
+   código o nombre. Solo aparecen productos con stock en esa bodega. Si se vende
+   por caja, se descuentan las unidades incluidas en esas cajas.
 6. En **Productos**, cada fila tiene dos acciones: **Editar** modifica los datos
    del catálogo y **Cambiar stock** establece el nuevo conteo para una bodega.
    El ajuste requiere un motivo y queda registrado en la base de datos.
