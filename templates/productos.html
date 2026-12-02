@@ -83,14 +83,18 @@
 <section class="tarjeta historial tabla-seccion" id="tabla-productos">
   <div class="seccion-cabecera">
     <div><p class="eyebrow">Inventario</p><h2>Productos registrados</h2></div>
-    <span class="contador">{{ productos | length }} productos</span>
+    <span class="contador" id="contador-productos">{{ productos | length }} productos</span>
+  </div>
+  <div class="busqueda-productos">
+    <label for="buscar-productos">Buscar por nombre</label>
+    <input id="buscar-productos" type="search" placeholder="Escribe el nombre del producto" autocomplete="off">
   </div>
   <div class="tabla-contenedor">
     <table>
       <thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Presentación</th><th>Stock total</th><th>Stock por bodega</th><th>Precio compra</th><th>Precio venta</th><th>Acciones</th></tr></thead>
       <tbody>
       {% for p in productos %}
-        <tr>
+        <tr data-product-name="{{ p.nombre }}">
           <td class="num">{{ p.codigo }}</td>
           <td><strong>{{ p.nombre }}</strong><small class="tabla-detalle">{{ p.descripcion or "" }}</small></td>
           <td>{{ p.categoria or "—" }}</td>
@@ -107,6 +111,7 @@
       {% else %}
         <tr><td class="vacio" colspan="9">Aún no hay productos. Agrega el primero para comenzar.</td></tr>
       {% endfor %}
+        <tr id="sin-resultados-productos" hidden><td class="vacio" colspan="9">No hay productos con ese nombre.</td></tr>
       </tbody>
     </table>
   </div>
@@ -119,5 +124,24 @@
   }
   presentacionProducto.addEventListener("change", mostrarUnidadesCaja);
   mostrarUnidadesCaja();
+
+  const busquedaProductos = document.getElementById("buscar-productos");
+  const filasProductos = Array.from(document.querySelectorAll("tr[data-product-name]"));
+  const sinResultadosProductos = document.getElementById("sin-resultados-productos");
+  const contadorProductos = document.getElementById("contador-productos");
+  function normalizarNombre(valor) {
+    return valor.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  busquedaProductos.addEventListener("input", () => {
+    const termino = normalizarNombre(busquedaProductos.value);
+    let visibles = 0;
+    filasProductos.forEach((fila) => {
+      const coincide = normalizarNombre(fila.dataset.productName).includes(termino);
+      fila.hidden = !coincide;
+      if (coincide) visibles += 1;
+    });
+    sinResultadosProductos.hidden = !termino || visibles > 0 || filasProductos.length === 0;
+    contadorProductos.textContent = `${visibles} ${visibles === 1 ? "producto" : "productos"}`;
+  });
 </script>
 {% endblock %}

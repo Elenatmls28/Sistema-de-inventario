@@ -41,15 +41,17 @@ Este comando solo carga los ejemplos cuando aún no hay productos.
 ## Cómo usar el sistema
 
 1. En **Productos**, registra código, nombre, descripción, categoría y precios.
-   Puedes escribir una categoría nueva; se guardará automáticamente. La
-   presentación puede ser por unidad o por caja. Para las cajas, indica las
-   unidades que trae cada una.
+   Usa la barra de búsqueda para encontrar productos por nombre. Puedes escribir
+   una categoría nueva; se guardará automáticamente. La presentación puede ser
+   por unidad o por caja. Para las cajas, indica las unidades que trae cada una.
 2. En **Proveedores**, agrega los datos de contacto y selecciona los productos
    que ofrece.
 3. En **Bodegas**, registra cada ubicación donde guardas inventario.
 4. En **Compras**, selecciona proveedor, producto y bodega de entrada. Solo
-   aparecen los productos asignados al proveedor. La compra suma unidades al
-   stock de esa bodega y guarda el precio de compra vigente.
+   aparecen los productos asignados al proveedor. Si el producto no existe,
+   selecciónalo y usa **Crear producto** en el formulario; quedará asociado a
+   ese proveedor y podrás completar la compra. La compra suma unidades al stock
+   de esa bodega y guarda el precio de compra vigente.
 5. En **Ventas**, elige la bodega de salida y luego un producto disponible allí.
    Si se vende por caja, se descuentan las unidades incluidas en esas cajas.
 6. En **Productos**, cada fila tiene dos acciones: **Editar** modifica los datos

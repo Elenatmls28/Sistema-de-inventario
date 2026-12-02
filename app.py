@@ -4,7 +4,7 @@ import secrets
 import sqlite3
 from datetime import date, datetime
 
-from flask import Flask, abort, flash, redirect, render_template, request, url_for
+from flask import Flask, abort, flash, jsonify, redirect, render_template, request, url_for
 
 import db
 
@@ -67,6 +67,57 @@ def categoria_id(con, nombre):
         return fila["id"]
     cursor = con.execute("INSERT INTO categorias (nombre) VALUES (?)", (nombre,))
     return cursor.lastrowid
+
+
+def datos_producto_validos(con, form):
+    codigo = form.get("codigo", "").strip()
+    nombre = form.get("nombre", "").strip()
+    if not codigo or not nombre:
+        raise ValueError("El código y el nombre son obligatorios.")
+    presentacion = form.get("se_vende_por", "unidad")
+    if presentacion not in ("unidad", "caja"):
+        raise ValueError("Selecciona una presentación válida.")
+    unidades_caja = None
+    if presentacion == "caja":
+        unidades_caja = entero_positivo(
+            form.get("unidades_por_caja"), "Unidades por caja"
+        )
+    compra = precio_valido(form.get("precio_compra"), "Precio de compra")
+    venta = precio_valido(form.get("precio_venta"), "Precio de venta")
+    cat_id = categoria_id(con, form.get("categoria", ""))
+    return (
+        codigo,
+        nombre,
+        form.get("descripcion", "").strip(),
+        cat_id,
+        presentacion,
+        unidades_caja,
+        compra,
+        venta,
+    )
+
+
+def insertar_producto(con, datos, proveedor_id=None):
+    cursor = con.execute(
+        """INSERT INTO productos
+           (codigo, nombre, descripcion, categoria_id, se_vende_por,
+            unidades_por_caja, precio_compra, precio_venta)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        datos,
+    )
+    producto_id = cursor.lastrowid
+    con.execute(
+        """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
+           SELECT ?, id, 0 FROM bodegas""",
+        (producto_id,),
+    )
+    if proveedor_id is not None:
+        con.execute(
+            """INSERT INTO proveedor_productos (proveedor_id, producto_id)
+               VALUES (?, ?)""",
+            (proveedor_id, producto_id),
+        )
+    return producto_id
 
 
 def sincronizar_stock_producto(con, producto_id):
@@ -139,36 +190,8 @@ def productos():
     con = db.get_db()
     if request.method == "POST":
         try:
-            codigo = request.form.get("codigo", "").strip()
-            nombre = request.form.get("nombre", "").strip()
-            if not codigo or not nombre:
-                raise ValueError("El código y el nombre son obligatorios.")
-            presentacion = request.form.get("se_vende_por", "unidad")
-            if presentacion not in ("unidad", "caja"):
-                raise ValueError("Selecciona una presentación válida.")
-            unidades_caja = None
-            if presentacion == "caja":
-                unidades_caja = entero_positivo(
-                    request.form.get("unidades_por_caja"), "Unidades por caja"
-                )
-            compra = precio_valido(
-                request.form.get("precio_compra"), "Precio de compra"
-            )
-            venta = precio_valido(
-                request.form.get("precio_venta"), "Precio de venta"
-            )
+            datos = datos_producto_validos(con, request.form)
             producto_id = request.form.get("producto_id", "").strip()
-            cat_id = categoria_id(con, request.form.get("categoria", ""))
-            datos = (
-                codigo,
-                nombre,
-                request.form.get("descripcion", "").strip(),
-                cat_id,
-                presentacion,
-                unidades_caja,
-                compra,
-                venta,
-            )
             if producto_id:
                 producto_id = entero_positivo(producto_id, "Producto")
                 actualizado = con.execute(
@@ -184,18 +207,7 @@ def productos():
                     abort(404)
                 flash("Producto actualizado.", "success")
             else:
-                cursor = con.execute(
-                    """INSERT INTO productos
-                       (codigo, nombre, descripcion, categoria_id, se_vende_por,
-                        unidades_por_caja, precio_compra, precio_venta)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    datos,
-                )
-                con.execute(
-                    """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
-                       SELECT ?, id, 0 FROM bodegas""",
-                    (cursor.lastrowid,),
-                )
+                insertar_producto(con, datos)
                 flash("Producto agregado.", "success")
             con.commit()
         except ValueError as error:
@@ -609,6 +621,40 @@ def ventas():
         desde=desde,
         hasta=hasta,
     )
+
+
+@app.post("/compras/productos")
+def crear_producto_compra():
+    con = db.get_db()
+    try:
+        proveedor_id = entero_positivo(
+            request.form.get("proveedor_id"), "Proveedor"
+        )
+        if con.execute(
+            "SELECT 1 FROM proveedores WHERE id = ?", (proveedor_id,)
+        ).fetchone() is None:
+            raise ValueError("Selecciona un proveedor existente.")
+        datos = datos_producto_validos(con, request.form)
+        with con:
+            producto_id = insertar_producto(con, datos, proveedor_id)
+        return jsonify(
+            {
+                "id": producto_id,
+                "codigo": datos[0],
+                "nombre": datos[1],
+                "se_vende_por": datos[4],
+                "unidades_por_caja": datos[5] or 1,
+                "precio_compra": datos[6],
+                "proveedor_id": proveedor_id,
+            }
+        ), 201
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    except sqlite3.IntegrityError:
+        con.rollback()
+        return jsonify(
+            {"error": "Ese código ya está registrado. Usa uno diferente."}
+        ), 409
 
 
 @app.route("/compras", methods=["GET", "POST"])
