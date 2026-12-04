@@ -31,24 +31,28 @@
       </select>
     </label>
     <p class="ayuda-formulario ancho-completo">Selecciona primero el proveedor y la bodega. El buscador mostrará los productos de ese proveedor y la entrada aumentará el stock de la bodega elegida.</p>
-    <label>Buscar producto
+    <div class="busqueda-productos-proveedor ancho-completo">
+      <label for="buscar-producto-compra">Buscar por código o nombre</label>
       <input id="buscar-producto-compra" type="search" placeholder="Escribe nombre o código" autocomplete="off">
-    </label>
-    <label>Producto
-      <select name="producto_id" id="producto-compra" required>
-        <option value="">Selecciona un producto</option>
+      <small>Busca y selecciona un producto de la lista.</small>
+    </div>
+    <fieldset class="seleccion-productos ancho-completo">
+      <legend>Selecciona un producto</legend>
+      <div class="checks-productos" id="lista-productos-compra">
         {% for p in productos %}
-        <option value="{{ p.id }}" data-proveedores="{{ p.proveedores_ids or '' }}" data-precio="{{ p.costo_promedio }}">
-          {{ p.codigo }} · {{ p.nombre }}
-        </option>
+        <label class="check-producto" data-producto="{{ p.codigo }} {{ p.nombre }}" data-proveedores="{{ p.proveedores_ids or '' }}" data-precio="{{ p.costo_promedio }}">
+          <input type="radio" name="producto_id" value="{{ p.id }}">
+          <span><strong>{{ p.codigo }}</strong> · {{ p.nombre }}</span>
+        </label>
         {% endfor %}
-      </select>
-    </label>
-    <div class="alta-producto-compra">
+      </div>
+      <p class="ayuda-formulario" id="sin-productos-compra">Selecciona un proveedor para mostrar sus productos.</p>
+    </fieldset>
+    <div class="alta-producto-compra ancho-completo">
       <button class="btn-secundario" id="abrir-alta-producto-compra" type="button" data-open-dialog="crear-producto-compra" disabled>Crear producto</button>
       <small id="ayuda-alta-producto-compra">Selecciona un proveedor para asociarle el producto.</small>
     </div>
-    <label>Cantidad (unidades)
+    <label class="ancho-completo">Cantidad (unidades)
       <input type="number" name="cantidad" id="cantidad-compra" min="1" step="1" required value="1">
     </label>
     <label>Costo por unidad
@@ -140,7 +144,12 @@
   const proveedorCompra = document.getElementById("proveedor-compra");
   const bodegaCompra = document.getElementById("bodega-compra");
   const busquedaProductoCompra = document.getElementById("buscar-producto-compra");
-  const productoCompra = document.getElementById("producto-compra");
+  const listaProductosCompra = document.getElementById("lista-productos-compra");
+  const filasProductosCompra = Array.from(
+    listaProductosCompra.querySelectorAll(".check-producto")
+  );
+  const mensajeSinProductosCompra = document.getElementById("sin-productos-compra");
+  const formularioCompra = document.querySelector(".movimiento-form");
   const cantidadCompra = document.getElementById("cantidad-compra");
   const precioCompra = document.getElementById("precio-compra");
   const detalleCompra = document.getElementById("detalle-compra");
@@ -153,18 +162,33 @@
   function normalizarBusquedaCompra(valor) {
     return valor.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
+  function productoSeleccionadoCompra() {
+    const radio = listaProductosCompra.querySelector('input[name="producto_id"]:checked');
+    return radio ? radio.closest(".check-producto") : null;
+  }
   function filtrarProductosCompra() {
     const proveedorId = proveedorCompra.value;
     terminoBusquedaCompra = normalizarBusquedaCompra(busquedaProductoCompra.value);
     productosDisponiblesCompra = 0;
-    Array.from(productoCompra.options).slice(1).forEach((opcion) => {
-      const proveedores = opcion.dataset.proveedores.split(",").filter(Boolean);
-      const coincideTexto = normalizarBusquedaCompra(opcion.textContent).includes(terminoBusquedaCompra);
-      opcion.hidden = !proveedorId || !proveedores.includes(proveedorId) || !coincideTexto;
-      if (!opcion.hidden) productosDisponiblesCompra += 1;
+    filasProductosCompra.forEach((fila) => {
+      const proveedores = fila.dataset.proveedores.split(",").filter(Boolean);
+      const coincideProveedor = proveedorId && proveedores.includes(proveedorId);
+      const coincideTexto = normalizarBusquedaCompra(fila.dataset.producto).includes(terminoBusquedaCompra);
+      fila.hidden = !coincideProveedor || !coincideTexto;
+      if (!fila.hidden) productosDisponiblesCompra += 1;
     });
-    if (productoCompra.selectedOptions[0]?.hidden) {
-      productoCompra.value = "";
+    const radioSeleccionado = listaProductosCompra.querySelector('input[name="producto_id"]:checked');
+    if (radioSeleccionado && radioSeleccionado.closest(".check-producto").hidden) {
+      radioSeleccionado.checked = false;
+      precioCompra.value = "0.00";
+    }
+    mensajeSinProductosCompra.hidden = productosDisponiblesCompra > 0;
+    if (!productosDisponiblesCompra) {
+      mensajeSinProductosCompra.textContent = !proveedorId
+        ? "Selecciona un proveedor para mostrar sus productos."
+        : terminoBusquedaCompra
+          ? "No hay productos de este proveedor que coincidan con la búsqueda."
+          : "Este proveedor no tiene productos asignados. Puedes crear uno aquí.";
     }
     botonAltaProducto.disabled = !proveedorId || !bodegaCompra.value;
     ayudaAltaProducto.textContent = proveedorId
@@ -173,8 +197,8 @@
     actualizarCompra();
   }
   function actualizarCompra() {
-    const opcion = productoCompra.options[productoCompra.selectedIndex];
-    if (!opcion || !opcion.value) {
+    const producto = productoSeleccionadoCompra();
+    if (!producto) {
       if (!proveedorCompra.value) {
         detalleCompra.textContent = "Selecciona primero un proveedor para ver sus productos.";
       } else if (!productosDisponiblesCompra) {
@@ -191,15 +215,25 @@
     const total = unidades * costo;
     detalleCompra.textContent = `Se agregarán ${unidades} unidades · Total: ₡${total.toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
+  function actualizarCostoSeleccionCompra(evento) {
+    const radio = evento.target;
+    if (!(radio instanceof HTMLInputElement) || radio.name !== "producto_id") {
+      return;
+    }
+    const producto = radio.closest(".check-producto");
+    precioCompra.value = Number(producto.dataset.precio || 0).toFixed(2);
+    actualizarCompra();
+  }
   proveedorCompra.addEventListener("change", filtrarProductosCompra);
   bodegaCompra.addEventListener("change", filtrarProductosCompra);
   busquedaProductoCompra.addEventListener("input", filtrarProductosCompra);
-  productoCompra.addEventListener("change", () => {
-    const opcion = productoCompra.options[productoCompra.selectedIndex];
-    if (opcion && opcion.value) {
-      precioCompra.value = Number(opcion.dataset.precio || 0).toFixed(2);
+  listaProductosCompra.addEventListener("change", actualizarCostoSeleccionCompra);
+  formularioCompra.addEventListener("submit", (evento) => {
+    if (!productoSeleccionadoCompra()) {
+      evento.preventDefault();
+      detalleCompra.textContent = "Selecciona un producto de la lista.";
+      busquedaProductoCompra.focus();
     }
-    actualizarCompra();
   });
   cantidadCompra.addEventListener("input", actualizarCompra);
   precioCompra.addEventListener("input", actualizarCompra);
@@ -226,15 +260,25 @@
       if (!respuesta.ok) {
         throw new Error(producto.error || "No se pudo crear el producto.");
       }
-      const opcion = document.createElement("option");
-      opcion.value = producto.id;
-      opcion.textContent = `${producto.codigo} · ${producto.nombre}`;
-      opcion.dataset.proveedores = String(producto.proveedor_id);
-      opcion.dataset.precio = String(producto.costo_promedio);
-      productoCompra.append(opcion);
+      const fila = document.createElement("label");
+      fila.className = "check-producto";
+      fila.dataset.producto = `${producto.codigo} ${producto.nombre}`;
+      fila.dataset.proveedores = String(producto.proveedor_id);
+      fila.dataset.precio = String(producto.costo_promedio);
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "producto_id";
+      radio.value = String(producto.id);
+      radio.checked = true;
+      const texto = document.createElement("span");
+      const codigo = document.createElement("strong");
+      codigo.textContent = producto.codigo;
+      texto.append(codigo, ` · ${producto.nombre}`);
+      fila.append(radio, texto);
+      listaProductosCompra.append(fila);
+      filasProductosCompra.push(fila);
       proveedorCompra.value = String(producto.proveedor_id);
       busquedaProductoCompra.value = "";
-      productoCompra.value = String(producto.id);
       filtrarProductosCompra();
       precioCompra.value = Number(producto.costo_promedio).toFixed(2);
       actualizarCompra();
