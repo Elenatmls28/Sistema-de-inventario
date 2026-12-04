@@ -208,6 +208,12 @@ def inicio():
 def productos():
     con = db.get_db()
     if request.method == "POST":
+        producto_form_id = request.form.get("producto_id", "").strip()
+        destino_error = (
+            url_for("productos", editar=producto_form_id, _anchor="registrar")
+            if producto_form_id
+            else url_for("productos", _anchor="registrar")
+        )
         try:
             datos = datos_producto_validos(con, request.form)
             bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
@@ -215,7 +221,7 @@ def productos():
                 "SELECT 1 FROM bodegas WHERE id = ?", (bodega_id,)
             ).fetchone() is None:
                 raise ValueError("Selecciona una bodega existente.")
-            producto_id = request.form.get("producto_id", "").strip()
+            producto_id = producto_form_id
             if producto_id:
                 producto_id = entero_positivo(producto_id, "Producto")
                 actualizado = con.execute(
@@ -252,10 +258,12 @@ def productos():
         except ValueError as error:
             con.rollback()
             flash(str(error), "error")
+            return redirect(destino_error)
         except sqlite3.IntegrityError:
             con.rollback()
             flash("Ese código ya está registrado. Usa uno diferente.", "error")
-        return redirect(url_for("productos"))
+            return redirect(destino_error)
+        return redirect(url_for("productos", _anchor="tabla-productos"))
 
     editar = request.args.get("editar", type=int)
     producto_editar = None
