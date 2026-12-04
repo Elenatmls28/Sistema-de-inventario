@@ -73,7 +73,7 @@
           <td>{{ p.productos or "Sin productos asignados" }}</td>
           <td class="acciones-tabla">
             <a class="btn-secundario" href="{{ url_for('proveedores', editar=p.id, _anchor='registrar') }}">Editar</a>
-            <form method="post" action="{{ url_for('eliminar_proveedor', proveedor_id=p.id) }}" data-confirm="El proveedor solo se eliminará si no tiene historial de compras. ¿Continuar?">
+            <form method="post" action="{{ url_for('eliminar_proveedor', proveedor_id=p.id) }}" data-confirm="El proveedor solo se eliminará si no tiene historial de entradas. ¿Continuar?">
               <button class="btn-secundario boton-eliminar" type="submit">Eliminar</button>
             </form>
           </td>

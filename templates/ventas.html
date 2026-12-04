@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% block titulo %}Ventas | Gestión de Inventario{% endblock %}
+{% block titulo %}Salidas | Gestión de Inventario{% endblock %}
 {% block contenido %}
 <header class="cabecera-pagina">
-  <div><p class="eyebrow">Operaciones</p><h1>Ventas</h1></div>
-  <button class="btn" type="button" data-open-dialog="registrar">Registrar venta</button>
+  <div><p class="eyebrow">Operaciones</p><h1>Salidas</h1></div>
+  <button class="btn" type="button" data-open-dialog="registrar">Registrar salida</button>
 </header>
 
 <dialog class="modal-registro" id="registrar" aria-labelledby="titulo-registro-venta">
   <section class="tarjeta formulario-panel">
     <div class="seccion-cabecera">
-      <div><p class="eyebrow">Nueva operación</p><h2 id="titulo-registro-venta">Registrar venta</h2></div>
+      <div><p class="eyebrow">Nueva operación</p><h2 id="titulo-registro-venta">Registrar salida</h2></div>
       <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
     </div>
   {% if not productos %}
-    <p class="nota">Primero agrega productos para poder registrar una venta.</p>
+    <p class="nota">Primero agrega productos para poder registrar una salida.</p>
   {% else %}
   <form method="post" class="form-grid movimiento-form">
     <label>Bodega de salida
@@ -29,21 +29,24 @@
       <select name="producto_id" id="producto-venta" required>
         <option value="">Selecciona un producto</option>
         {% for p in productos %}
-        <option value="{{ p.id }}" data-unidad="{{ p.se_vende_por }}" data-caja="{{ p.unidades_por_caja or 1 }}" data-stocks='{{ p.stock_bodegas | tojson }}' data-precio="{{ p.precio_venta }}">
+        <option value="{{ p.id }}" data-stocks='{{ p.stock_bodegas | tojson }}' data-precio="{{ p.costo_promedio }}">
           {{ p.codigo }} · {{ p.nombre }}
         </option>
         {% endfor %}
       </select>
     </label>
-    <label><span id="etiqueta-cantidad">Cantidad</span>
-      <input type="number" name="cantidad" min="1" step="1" required value="1">
-      <small id="ayuda-producto"></small>
+    <label>Cantidad (unidades)
+      <input type="number" name="cantidad" id="cantidad-venta" min="1" step="1" required value="1">
+    </label>
+    <label>Precio por unidad
+      <input type="number" name="precio_unitario" id="precio-venta" min="0" step="0.01" required value="0.00">
+      <small>Se sugiere el costo promedio actual; puedes cambiarlo para esta salida.</small>
     </label>
     <label>Fecha
       <input type="date" name="fecha" value="{{ today or '' }}">
     </label>
     <div class="detalle-seleccion ancho-completo" id="detalle-venta">Selecciona la bodega y el producto.</div>
-    <div class="form-acciones ancho-completo"><button class="btn" type="submit">Guardar venta</button></div>
+    <div class="form-acciones ancho-completo"><button class="btn" type="submit">Guardar salida</button></div>
   </form>
   {% endif %}
   </section>
@@ -51,7 +54,7 @@
 
 <section class="tarjeta historial tabla-seccion" id="historial">
   <div class="seccion-cabecera">
-    <div><p class="eyebrow">Movimientos</p><h2>Historial de ventas</h2></div>
+    <div><p class="eyebrow">Movimientos</p><h2>Historial de salidas</h2></div>
     <span class="contador">{{ ventas | length }} resultados</span>
   </div>
   <form method="get" class="filtros-fecha">
@@ -62,25 +65,24 @@
   </form>
   <div class="tabla-contenedor">
     <table>
-      <thead><tr><th>Fecha</th><th>Producto</th><th>Bodega</th><th>Cantidad</th><th>Unidades descontadas</th><th class="der">Precio</th><th class="der">Total</th><th>Acciones</th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Bodega</th><th>Unidades descontadas</th><th class="der">Precio / unidad</th><th class="der">Total</th><th>Acciones</th></tr></thead>
       <tbody>
       {% for v in ventas %}
         <tr>
           <td class="num">{{ v.fecha | fecha }}</td>
           <td><strong>{{ v.codigo }} · {{ v.producto }}</strong></td>
           <td>{{ v.bodega }}</td>
-          <td class="num">{{ v.cantidad }} {{ "cajas" if v.presentacion == "caja" else "unidades" }}</td>
           <td class="num">{{ v.unidades }}</td>
-          <td class="num der">{{ v.precio_unitario | colones }}</td>
+          <td class="num der">{{ v.precio_por_unidad | colones }}</td>
           <td class="num der total">{{ v.total | colones }}</td>
           <td>
-            <form method="post" action="{{ url_for('eliminar_venta', venta_id=v.id) }}" data-confirm="Se devolverán estas unidades al stock de la bodega. ¿Continuar?">
+            <form method="post" action="{{ url_for('eliminar_venta', venta_id=v.id) }}" data-confirm="Se anulará esta salida y se devolverán sus unidades al stock de la bodega. ¿Continuar?">
               <button class="btn-secundario boton-eliminar" type="submit">Eliminar</button>
             </form>
           </td>
         </tr>
       {% else %}
-        <tr><td class="vacio" colspan="8">No hay ventas en el periodo seleccionado.</td></tr>
+        <tr><td class="vacio" colspan="7">No hay salidas en el periodo seleccionado.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -91,8 +93,8 @@
   const bodegaVenta = document.getElementById("bodega-venta");
   const productoVenta = document.getElementById("producto-venta");
   const busquedaProductoVenta = document.getElementById("buscar-producto-venta");
-  const etiquetaCantidadVenta = document.getElementById("etiqueta-cantidad");
-  const ayudaProductoVenta = document.getElementById("ayuda-producto");
+  const cantidadVenta = document.getElementById("cantidad-venta");
+  const precioVenta = document.getElementById("precio-venta");
   const detalleVenta = document.getElementById("detalle-venta");
   let productosDisponiblesVenta = 0;
   function normalizarBusquedaVenta(valor) {
@@ -124,16 +126,24 @@
           : "No hay productos con stock en esta bodega.";
       return;
     }
-    const caja = opcion.dataset.unidad === "caja";
     const existencias = JSON.parse(opcion.dataset.stocks || "{}");
     const stock = Number(existencias[bodegaVenta.value] || 0);
-    etiquetaCantidadVenta.textContent = caja ? "Cantidad de cajas" : "Cantidad de unidades";
-    ayudaProductoVenta.textContent = caja ? `${opcion.dataset.caja} unidades por caja` : "La cantidad se descuenta del inventario.";
-    detalleVenta.textContent = `Stock en bodega: ${stock} unidades · Precio por ${caja ? "caja" : "unidad"}: ₡${Number(opcion.dataset.precio).toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
+    const unidades = Number(cantidadVenta.value || 0);
+    const precio = Number(precioVenta.value || 0);
+    const total = unidades * precio;
+    detalleVenta.textContent = `Stock en bodega: ${stock} unidades · Total estimado: ₡${total.toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
   bodegaVenta.addEventListener("change", filtrarProductosVenta);
   busquedaProductoVenta.addEventListener("input", filtrarProductosVenta);
-  productoVenta.addEventListener("change", actualizarVenta);
+  productoVenta.addEventListener("change", () => {
+    const opcion = productoVenta.options[productoVenta.selectedIndex];
+    if (opcion && opcion.value) {
+      precioVenta.value = Number(opcion.dataset.precio || 0).toFixed(2);
+    }
+    actualizarVenta();
+  });
+  cantidadVenta.addEventListener("input", actualizarVenta);
+  precioVenta.addEventListener("input", actualizarVenta);
   filtrarProductosVenta();
 </script>
 {% endif %}

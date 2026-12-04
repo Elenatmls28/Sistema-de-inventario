@@ -31,6 +31,11 @@ def init_db():
 
         # Mantiene compatibles las bases creadas con versiones anteriores.
         additions = {
+            "productos": {
+                "stock_inicial": "INTEGER NOT NULL DEFAULT 0",
+                "costo_inicial": "REAL NOT NULL DEFAULT 0",
+                "bodega_preferida_id": "INTEGER REFERENCES bodegas(id)",
+            },
             "ventas": {
                 "presentacion": "TEXT NOT NULL DEFAULT 'unidad'",
                 "unidades_por_presentacion": "INTEGER NOT NULL DEFAULT 1",
@@ -98,6 +103,11 @@ def init_db():
             )
         con.execute(
             "UPDATE ventas SET unidades = cantidad WHERE unidades = 0"
+        )
+        con.execute(
+            """UPDATE productos
+               SET se_vende_por = 'unidad', unidades_por_caja = 1
+               WHERE se_vende_por != 'unidad' OR unidades_por_caja IS NOT 1"""
         )
         con.execute(
             """UPDATE productos
