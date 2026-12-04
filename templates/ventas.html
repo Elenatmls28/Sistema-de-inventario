@@ -22,20 +22,24 @@
       </select>
     </label>
     <p class="ayuda-formulario ancho-completo">Selecciona primero la bodega: el buscador solo mostrará productos con stock disponible en esa ubicación.</p>
-    <label>Buscar producto
+    <div class="busqueda-productos-proveedor ancho-completo">
+      <label for="buscar-producto-venta">Buscar por código o nombre</label>
       <input id="buscar-producto-venta" type="search" placeholder="Escribe nombre o código" autocomplete="off">
-    </label>
-    <label>Producto
-      <select name="producto_id" id="producto-venta" required>
-        <option value="">Selecciona un producto</option>
+      <small>Busca y selecciona un producto de la lista.</small>
+    </div>
+    <fieldset class="seleccion-productos ancho-completo">
+      <legend>Selecciona un producto</legend>
+      <div class="checks-productos" id="lista-productos-venta">
         {% for p in productos %}
-        <option value="{{ p.id }}" data-stocks='{{ p.stock_bodegas | tojson }}' data-precio="{{ p.costo_promedio }}">
-          {{ p.codigo }} · {{ p.nombre }}
-        </option>
+        <label class="check-producto" data-producto="{{ p.codigo }} {{ p.nombre }}" data-stocks='{{ p.stock_bodegas | tojson }}' data-precio="{{ p.costo_promedio }}">
+          <input type="radio" name="producto_id" value="{{ p.id }}">
+          <span><strong>{{ p.codigo }}</strong> · {{ p.nombre }}</span>
+        </label>
         {% endfor %}
-      </select>
-    </label>
-    <label>Cantidad (unidades)
+      </div>
+      <p class="ayuda-formulario" id="sin-productos-venta">No hay productos con stock en esta bodega.</p>
+    </fieldset>
+    <label class="ancho-completo">Cantidad (unidades)
       <input type="number" name="cantidad" id="cantidad-venta" min="1" step="1" required value="1">
     </label>
     <label>Precio por unidad
@@ -91,8 +95,13 @@
 {% if productos %}
 <script>
   const bodegaVenta = document.getElementById("bodega-venta");
-  const productoVenta = document.getElementById("producto-venta");
   const busquedaProductoVenta = document.getElementById("buscar-producto-venta");
+  const listaProductosVenta = document.getElementById("lista-productos-venta");
+  const filasProductosVenta = Array.from(
+    listaProductosVenta.querySelectorAll(".check-producto")
+  );
+  const mensajeSinProductosVenta = document.getElementById("sin-productos-venta");
+  const formularioVenta = document.querySelector(".movimiento-form");
   const cantidadVenta = document.getElementById("cantidad-venta");
   const precioVenta = document.getElementById("precio-venta");
   const detalleVenta = document.getElementById("detalle-venta");
@@ -100,25 +109,37 @@
   function normalizarBusquedaVenta(valor) {
     return valor.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
+  function productoSeleccionadoVenta() {
+    const radio = listaProductosVenta.querySelector('input[name="producto_id"]:checked');
+    return radio ? radio.closest(".check-producto") : null;
+  }
   function filtrarProductosVenta() {
     const bodegaId = bodegaVenta.value;
     const termino = normalizarBusquedaVenta(busquedaProductoVenta.value);
     productosDisponiblesVenta = 0;
-    Array.from(productoVenta.options).slice(1).forEach((opcion) => {
-      const existencias = JSON.parse(opcion.dataset.stocks || "{}");
+    filasProductosVenta.forEach((fila) => {
+      const existencias = JSON.parse(fila.dataset.stocks || "{}");
       const tieneStock = Number(existencias[bodegaId] || 0) > 0;
-      const coincideTexto = normalizarBusquedaVenta(opcion.textContent).includes(termino);
-      opcion.hidden = !tieneStock || !coincideTexto;
-      if (!opcion.hidden) productosDisponiblesVenta += 1;
+      const coincideTexto = normalizarBusquedaVenta(fila.dataset.producto).includes(termino);
+      fila.hidden = !tieneStock || !coincideTexto;
+      if (!fila.hidden) productosDisponiblesVenta += 1;
     });
-    if (productoVenta.selectedOptions[0]?.hidden) {
-      productoVenta.value = "";
+    const radioSeleccionado = listaProductosVenta.querySelector('input[name="producto_id"]:checked');
+    if (radioSeleccionado && radioSeleccionado.closest(".check-producto").hidden) {
+      radioSeleccionado.checked = false;
+      precioVenta.value = "0.00";
+    }
+    mensajeSinProductosVenta.hidden = productosDisponiblesVenta > 0;
+    if (!productosDisponiblesVenta) {
+      mensajeSinProductosVenta.textContent = busquedaProductoVenta.value.trim()
+        ? "No hay productos con stock que coincidan con la búsqueda en esta bodega."
+        : "No hay productos con stock en esta bodega.";
     }
     actualizarVenta();
   }
   function actualizarVenta() {
-    const opcion = productoVenta.options[productoVenta.selectedIndex];
-    if (!opcion || !opcion.value) {
+    const producto = productoSeleccionadoVenta();
+    if (!producto) {
       detalleVenta.textContent = productosDisponiblesVenta
         ? "Selecciona un producto de la lista."
         : busquedaProductoVenta.value.trim()
@@ -126,21 +147,31 @@
           : "No hay productos con stock en esta bodega.";
       return;
     }
-    const existencias = JSON.parse(opcion.dataset.stocks || "{}");
+    const existencias = JSON.parse(producto.dataset.stocks || "{}");
     const stock = Number(existencias[bodegaVenta.value] || 0);
     const unidades = Number(cantidadVenta.value || 0);
     const precio = Number(precioVenta.value || 0);
     const total = unidades * precio;
     detalleVenta.textContent = `Stock en bodega: ${stock} unidades · Total estimado: ₡${total.toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
+  function actualizarPrecioSeleccionVenta(evento) {
+    const radio = evento.target;
+    if (!(radio instanceof HTMLInputElement) || radio.name !== "producto_id") {
+      return;
+    }
+    const producto = radio.closest(".check-producto");
+    precioVenta.value = Number(producto.dataset.precio || 0).toFixed(2);
+    actualizarVenta();
+  }
   bodegaVenta.addEventListener("change", filtrarProductosVenta);
   busquedaProductoVenta.addEventListener("input", filtrarProductosVenta);
-  productoVenta.addEventListener("change", () => {
-    const opcion = productoVenta.options[productoVenta.selectedIndex];
-    if (opcion && opcion.value) {
-      precioVenta.value = Number(opcion.dataset.precio || 0).toFixed(2);
+  listaProductosVenta.addEventListener("change", actualizarPrecioSeleccionVenta);
+  formularioVenta.addEventListener("submit", (evento) => {
+    if (!productoSeleccionadoVenta()) {
+      evento.preventDefault();
+      detalleVenta.textContent = "Selecciona un producto de la lista.";
+      busquedaProductoVenta.focus();
     }
-    actualizarVenta();
   });
   cantidadVenta.addEventListener("input", actualizarVenta);
   precioVenta.addEventListener("input", actualizarVenta);
