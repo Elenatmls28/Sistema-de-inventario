@@ -41,21 +41,25 @@
         <small>Si lo seleccionas, el producto quedará disponible para comprar con ese proveedor.</small>
       </label>
       {% endif %}
-      <label>Presentación
-        <select name="se_vende_por" id="presentacion-producto">
-          <option value="unidad" {{ 'selected' if not producto_editar or producto_editar.se_vende_por == 'unidad' }}>Por unidad</option>
-          <option value="caja" {{ 'selected' if producto_editar and producto_editar.se_vende_por == 'caja' }}>Por caja</option>
+      <label>Bodega asignada
+        <select name="bodega_id" required>
+          {% for bodega in bodegas %}
+          <option value="{{ bodega.id }}" {{ 'selected' if producto_editar and producto_editar.bodega_preferida_id == bodega.id }}>
+            {{ bodega.nombre }}
+          </option>
+          {% endfor %}
         </select>
       </label>
-      <label id="campo-unidades-caja">Unidades por caja
-        <input type="number" name="unidades_por_caja" min="1" value="{{ producto_editar.unidades_por_caja if producto_editar and producto_editar.unidades_por_caja else 1 }}">
+      <label>Costo de referencia por unidad
+        <input type="number" name="costo" min="0" step="0.01" required value="{{ (producto_editar.costo_inicial or producto_editar.precio_compra) if producto_editar else '0.00' }}">
+        <small>El inventario mostrará el costo promedio de las unidades iniciales y las entradas.</small>
       </label>
-      <label>Precio de compra por unidad
-        <input type="number" name="precio_compra" min="0" step="0.01" required value="{{ producto_editar.precio_compra if producto_editar else '0.00' }}">
+      {% if not producto_editar %}
+      <label>Stock inicial (unidades)
+        <input type="number" name="stock_inicial" min="0" step="1" required value="0">
+        <small>Se agregará a la bodega asignada.</small>
       </label>
-      <label>Precio de venta por presentación
-        <input type="number" name="precio_venta" min="0" step="0.01" required value="{{ producto_editar.precio_venta if producto_editar else '0.00' }}">
-      </label>
+      {% endif %}
       <div class="form-acciones ancho-completo">
         <button class="btn" type="submit">{{ "Guardar cambios" if producto_editar else "Guardar producto" }}</button>
       </div>
@@ -102,18 +106,17 @@
   </div>
   <div class="tabla-contenedor">
     <table>
-      <thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Presentación</th><th>Stock total</th><th>Stock por bodega</th><th>Precio compra</th><th>Precio venta</th><th>Acciones</th></tr></thead>
+      <thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Stock total</th><th>Bodega asignada</th><th>Stock por bodega</th><th>Costo promedio</th><th>Acciones</th></tr></thead>
       <tbody>
       {% for p in productos %}
         <tr data-product-name="{{ p.nombre }}">
           <td class="num">{{ p.codigo }}</td>
           <td><strong>{{ p.nombre }}</strong><small class="tabla-detalle">{{ p.descripcion or "" }}</small></td>
           <td>{{ p.categoria or "—" }}</td>
-          <td>{{ "Caja de " ~ p.unidades_por_caja if p.se_vende_por == "caja" else "Unidad" }}</td>
           <td class="num">{{ p.stock }}</td>
+          <td>{{ p.bodega_preferida or "—" }}</td>
           <td>{{ p.existencias_bodegas or "Sin existencias por bodega" }}</td>
-          <td class="num">{{ p.precio_compra | colones }}</td>
-          <td class="num">{{ p.precio_venta | colones }}</td>
+          <td class="num">{{ p.costo_promedio | colones }}</td>
           <td class="acciones-tabla">
             <a class="btn-secundario" href="{{ url_for('productos', editar=p.id, _anchor='registrar') }}">Editar</a>
             <a class="btn-secundario" href="{{ url_for('productos', stock=p.id, _anchor='cambiar-stock') }}">Cambiar stock</a>
@@ -123,22 +126,14 @@
           </td>
         </tr>
       {% else %}
-        <tr><td class="vacio" colspan="9">Aún no hay productos. Agrega el primero para comenzar.</td></tr>
+        <tr><td class="vacio" colspan="8">Aún no hay productos. Agrega el primero para comenzar.</td></tr>
       {% endfor %}
-        <tr id="sin-resultados-productos" hidden><td class="vacio" colspan="9">No hay productos con ese nombre.</td></tr>
+        <tr id="sin-resultados-productos" hidden><td class="vacio" colspan="8">No hay productos con ese nombre.</td></tr>
       </tbody>
     </table>
   </div>
 </section>
 <script>
-  const presentacionProducto = document.getElementById("presentacion-producto");
-  const campoUnidadesCaja = document.getElementById("campo-unidades-caja");
-  function mostrarUnidadesCaja() {
-    campoUnidadesCaja.hidden = presentacionProducto.value !== "caja";
-  }
-  presentacionProducto.addEventListener("change", mostrarUnidadesCaja);
-  mostrarUnidadesCaja();
-
   const busquedaProductos = document.getElementById("buscar-productos");
   const filasProductos = Array.from(document.querySelectorAll("tr[data-product-name]"));
   const sinResultadosProductos = document.getElementById("sin-resultados-productos");

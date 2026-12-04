@@ -1,7 +1,7 @@
 # Sistema de inventario
 
-Aplicación para registrar productos, proveedores, compras y ventas. Está hecha
-con Flask y SQLite; el inventario se guarda como unidades disponibles.
+Aplicación para registrar productos, proveedores, entradas y salidas. Está hecha
+con Flask y SQLite; el inventario se guarda únicamente en unidades.
 
 ## Requisitos
 
@@ -40,43 +40,51 @@ Este comando solo carga los ejemplos cuando aún no hay productos.
 
 ## Cómo usar el sistema
 
-1. En **Productos**, registra código, nombre, descripción, categoría y precios.
-   Usa la barra de búsqueda para encontrar productos por nombre. Puedes escribir
-   una categoría nueva; se guardará automáticamente. La presentación puede ser
-   por unidad o por caja. Para las cajas, indica las unidades que trae cada una.
-   Al crear un producto, puedes asignarle un proveedor.
+1. En **Productos**, registra código, nombre, descripción y categoría. Usa la
+   barra de búsqueda para encontrar productos por nombre. Puedes escribir una
+   categoría nueva; se guardará automáticamente. Al crear un producto, puedes
+   asignarle un proveedor, elegir la bodega y registrar las unidades iniciales
+   junto con su costo de referencia.
 2. En **Proveedores**, agrega los datos de contacto y selecciona los productos
    que ofrece. Usa el buscador de la lista para encontrar productos por código
    o nombre.
 3. En **Bodegas**, registra cada ubicación donde guardas inventario.
-4. En **Compras**, selecciona primero el proveedor y luego busca por código o
-   nombre. Solo aparecen los productos asignados a ese proveedor. Si el producto
-   no existe, usa **Crear producto** en el formulario; quedará asociado y podrás
-   completar la compra. La compra suma unidades a la bodega elegida.
-5. En **Ventas**, elige primero la bodega de salida y busca el producto por
-   código o nombre. Solo aparecen productos con stock en esa bodega. Si se vende
-   por caja, se descuentan las unidades incluidas en esas cajas.
+4. En **Entradas**, selecciona primero el proveedor y la bodega; luego busca el
+   producto por código o nombre. Solo aparecen los productos asignados a ese
+   proveedor. Si no existe, usa **Crear producto** en el formulario para
+   asociarlo y continuar. Indica las unidades y el costo por unidad; el costo
+   promedio actual se sugiere y puedes cambiarlo. La entrada suma esas unidades
+   a la bodega elegida.
+5. En **Salidas**, elige primero la bodega y busca el producto por código o
+   nombre. Solo aparecen productos con stock en esa bodega. Indica las unidades
+   y el precio por unidad; se sugiere el costo promedio actual y puedes cambiarlo.
+   La salida descuenta las unidades del inventario.
 6. En **Productos**, cada fila tiene dos acciones: **Editar** modifica los datos
    del catálogo y **Cambiar stock** establece el nuevo conteo para una bodega.
    El ajuste requiere un motivo y queda registrado en la base de datos.
-7. En las páginas de compras y ventas, usa los campos **Desde** y **Hasta** para
+7. En las páginas de entradas y salidas, usa los campos **Desde** y **Hasta** para
    consultar el historial por fechas.
-8. **Inicio** muestra los conteos de productos, ventas y compras, los montos
-   acumulados y las ventas recientes.
+8. **Inicio** muestra los conteos de productos, entradas y salidas, los montos
+   acumulados y las salidas recientes.
 
-Los botones **Eliminar** piden confirmación. Al eliminar una venta, sus unidades
-se devuelven a la bodega y la venta se marca como anulada. Al eliminar una
-compra, sus unidades se descuentan; si no hay suficiente stock para hacerlo sin
-dejar existencias negativas, la eliminación se rechaza. Los productos solo se
-eliminan si tienen stock cero y no tienen ventas, compras ni ajustes asociados.
-Los proveedores solo se eliminan si no tienen compras registradas. Las ventas y
-compras anuladas se conservan en la base de datos, pero no aparecen en los
+Los botones **Eliminar** piden confirmación. Al anular una salida, sus unidades
+se devuelven a la bodega. Al anular una entrada, sus unidades se descuentan; si
+no hay suficiente stock para hacerlo sin dejar existencias negativas, la
+eliminación se rechaza. Los productos solo se eliminan si tienen stock cero y
+no tienen movimientos ni ajustes asociados.
+Los proveedores solo se eliminan si no tienen entradas registradas. Las salidas
+y entradas anuladas se conservan en la base de datos, pero no aparecen en los
 historiales normales ni en los totales.
 
-Los movimientos guardan el precio usado al registrarse. Actualizar el precio
-del catálogo no cambia ventas ni compras anteriores. En una base antigua, los
-precios de compras históricas se aproximan con el precio de compra actual del
-producto, porque las versiones anteriores no guardaban ese dato.
+Cada entrada y salida guarda su costo o precio por unidad, que puede editarse al
+registrar el movimiento. La tabla de productos muestra el costo promedio
+ponderado por unidades: considera el stock inicial a su costo de referencia y
+las entradas no anuladas. Las salidas no cambian ese promedio. Los movimientos
+antiguos en cajas conservan sus cantidades históricas y se muestran como
+unidades; el catálogo se convierte a la presentación única de unidades al
+actualizarse. En una base antigua, los costos de entradas históricas se
+aproximan con el precio de compra del producto, porque versiones anteriores no
+guardaban el dato por movimiento.
 
 Al iniciar, la aplicación crea una **Bodega principal** y asigna a ella el stock
 que ya existía. También conserva los historiales anteriores, asociándolos a esa
@@ -98,7 +106,7 @@ remota; Git registra los cambios en el equipo y luego los envía al repositorio.
 En VS Code puedes hacer lo mismo desde el icono **Control de código fuente**:
 
 1. Revisa la lista de archivos modificados.
-2. Escribe un mensaje breve, por ejemplo `Agregar compras y ventas`.
+2. Escribe un mensaje breve, por ejemplo `Agregar entradas y salidas`.
 3. Pulsa **Confirmar** (Commit).
 4. Pulsa **Publicar rama** para subirla a GitHub.
 5. En GitHub, crea una solicitud de cambios (pull request) hacia `main`, revisa

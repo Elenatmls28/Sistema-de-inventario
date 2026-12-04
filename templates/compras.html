@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block titulo %}Compras | Gestión de Inventario{% endblock %}
+{% block titulo %}Entradas | Gestión de Inventario{% endblock %}
 {% block contenido %}
 <header class="cabecera-pagina">
-  <div><p class="eyebrow">Abastecimiento</p><h1>Compras</h1></div>
-  <button class="btn" type="button" data-open-dialog="registrar">Registrar compra</button>
+  <div><p class="eyebrow">Abastecimiento</p><h1>Entradas</h1></div>
+  <button class="btn" type="button" data-open-dialog="registrar">Registrar entrada</button>
 </header>
 
 <dialog class="modal-registro" id="registrar" aria-labelledby="titulo-registro-compra">
   <section class="tarjeta formulario-panel">
     <div class="seccion-cabecera">
-      <div><p class="eyebrow">Nueva operación</p><h2 id="titulo-registro-compra">Registrar compra</h2></div>
+      <div><p class="eyebrow">Nueva operación</p><h2 id="titulo-registro-compra">Registrar entrada</h2></div>
       <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
     </div>
   {% if not proveedores or not bodegas %}
     <p class="nota">
-      {% if not proveedores %}Agrega proveedores antes de registrar una compra.
-      {% else %}Agrega bodegas antes de registrar una compra.{% endif %}
+      {% if not proveedores %}Agrega proveedores antes de registrar una entrada.
+      {% else %}Agrega bodegas antes de registrar una entrada.{% endif %}
     </p>
   {% else %}
   <form method="post" class="form-grid movimiento-form">
@@ -25,7 +25,12 @@
         {% for p in proveedores %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
       </select>
     </label>
-    <p class="ayuda-formulario ancho-completo">Selecciona primero al proveedor: así el buscador mostrará solo los productos que ofrece.</p>
+    <label>Bodega de entrada
+      <select name="bodega_id" id="bodega-compra" required>
+        {% for b in bodegas %}<option value="{{ b.id }}">{{ b.nombre }}</option>{% endfor %}
+      </select>
+    </label>
+    <p class="ayuda-formulario ancho-completo">Selecciona primero el proveedor y la bodega. El buscador mostrará los productos de ese proveedor y la entrada aumentará el stock de la bodega elegida.</p>
     <label>Buscar producto
       <input id="buscar-producto-compra" type="search" placeholder="Escribe nombre o código" autocomplete="off">
     </label>
@@ -33,7 +38,7 @@
       <select name="producto_id" id="producto-compra" required>
         <option value="">Selecciona un producto</option>
         {% for p in productos %}
-        <option value="{{ p.id }}" data-proveedores="{{ p.proveedores_ids or '' }}" data-unidad="{{ p.se_vende_por }}" data-caja="{{ p.unidades_por_caja or 1 }}" data-precio="{{ p.precio_compra }}">
+        <option value="{{ p.id }}" data-proveedores="{{ p.proveedores_ids or '' }}" data-precio="{{ p.costo_promedio }}">
           {{ p.codigo }} · {{ p.nombre }}
         </option>
         {% endfor %}
@@ -43,20 +48,18 @@
       <button class="btn-secundario" id="abrir-alta-producto-compra" type="button" data-open-dialog="crear-producto-compra" disabled>Crear producto</button>
       <small id="ayuda-alta-producto-compra">Selecciona un proveedor para asociarle el producto.</small>
     </div>
-    <label>Bodega de entrada
-      <select name="bodega_id" required>
-        {% for b in bodegas %}<option value="{{ b.id }}">{{ b.nombre }}</option>{% endfor %}
-      </select>
+    <label>Cantidad (unidades)
+      <input type="number" name="cantidad" id="cantidad-compra" min="1" step="1" required value="1">
     </label>
-    <label><span id="etiqueta-cantidad-compra">Cantidad</span>
-      <input type="number" name="cantidad" min="1" step="1" required value="1">
-      <small id="ayuda-compra"></small>
+    <label>Costo por unidad
+      <input type="number" name="precio_unitario" id="precio-compra" min="0" step="0.01" required value="0.00">
+      <small>Se sugiere el costo promedio actual; puedes cambiarlo para esta entrada.</small>
     </label>
     <label>Fecha
       <input type="date" name="fecha" value="{{ today or '' }}">
     </label>
-    <div class="detalle-seleccion ancho-completo" id="detalle-compra">Selecciona un proveedor y un producto.</div>
-    <div class="form-acciones ancho-completo"><button class="btn" type="submit">Guardar compra</button></div>
+    <div class="detalle-seleccion ancho-completo" id="detalle-compra">Selecciona un proveedor, una bodega y un producto.</div>
+    <div class="form-acciones ancho-completo"><button class="btn" type="submit">Guardar entrada</button></div>
   </form>
   {% endif %}
   </section>
@@ -66,11 +69,11 @@
 <dialog class="modal-registro" id="crear-producto-compra" aria-labelledby="titulo-alta-producto-compra">
   <section class="tarjeta formulario-panel">
     <div class="seccion-cabecera">
-      <div><p class="eyebrow">Alta rápida</p><h2 id="titulo-alta-producto-compra">Crear producto para la compra</h2></div>
+      <div><p class="eyebrow">Alta rápida</p><h2 id="titulo-alta-producto-compra">Crear producto para la entrada</h2></div>
       <button class="btn-cerrar" type="button" data-close-dialog aria-label="Cerrar">×</button>
     </div>
     <form id="form-alta-producto-compra" class="form-grid">
-      <p class="ayuda-formulario ancho-completo">El producto se agregará al catálogo y quedará asignado al proveedor seleccionado. Después podrás completar la compra.</p>
+      <p class="ayuda-formulario ancho-completo">El producto se agregará al catálogo con el proveedor y la bodega seleccionados. Después registra aquí las unidades de esta entrada.</p>
       <label>Código
         <input name="codigo" required maxlength="80" placeholder="Ej. PR-001">
       </label>
@@ -83,20 +86,8 @@
       <label>Categoría
         <input name="categoria" maxlength="100" placeholder="Escribe una nueva o existente">
       </label>
-      <label>Presentación
-        <select name="se_vende_por" id="presentacion-alta-compra">
-          <option value="unidad">Por unidad</option>
-          <option value="caja">Por caja</option>
-        </select>
-      </label>
-      <label id="campo-unidades-alta-compra" hidden>Unidades por caja
-        <input type="number" name="unidades_por_caja" min="1" step="1" value="1">
-      </label>
-      <label>Precio de compra
-        <input type="number" name="precio_compra" min="0" step="0.01" required value="0.00">
-      </label>
-      <label>Precio de venta
-        <input type="number" name="precio_venta" min="0" step="0.01" required value="0.00">
+      <label>Costo de referencia por unidad
+        <input type="number" name="costo" min="0" step="0.01" required value="0.00">
       </label>
       <p class="aviso error ancho-completo" id="error-alta-producto-compra" role="alert" hidden></p>
       <div class="form-acciones ancho-completo">
@@ -109,7 +100,7 @@
 
 <section class="tarjeta historial tabla-seccion" id="historial">
   <div class="seccion-cabecera">
-    <div><p class="eyebrow">Movimientos</p><h2>Historial de compras</h2></div>
+    <div><p class="eyebrow">Movimientos</p><h2>Historial de entradas</h2></div>
     <span class="contador">{{ compras | length }} resultados</span>
   </div>
   <form method="get" class="filtros-fecha">
@@ -120,7 +111,7 @@
   </form>
   <div class="tabla-contenedor">
     <table>
-      <thead><tr><th>Fecha</th><th>Producto</th><th>Proveedor</th><th>Bodega</th><th>Presentación</th><th>Unidades ingresadas</th><th class="der">Precio / unidad</th><th class="der">Total</th><th>Acciones</th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Proveedor</th><th>Bodega</th><th>Unidades ingresadas</th><th class="der">Costo / unidad</th><th class="der">Total</th><th>Acciones</th></tr></thead>
       <tbody>
       {% for c in compras %}
         <tr>
@@ -128,18 +119,17 @@
           <td><strong>{{ c.codigo }} · {{ c.producto }}</strong></td>
           <td>{{ c.proveedor }}</td>
           <td>{{ c.bodega }}</td>
-          <td class="num">{{ c.cajas ~ " unidades" if c.unidades_por_caja == 1 else c.cajas ~ " cajas × " ~ c.unidades_por_caja }}</td>
           <td class="num">{{ c.unidades }}</td>
           <td class="num der">{{ c.precio_unitario | colones }}</td>
           <td class="num der total">{{ c.total | colones }}</td>
           <td>
-            <form method="post" action="{{ url_for('eliminar_compra', compra_id=c.id) }}" data-confirm="Se descontarán estas unidades del stock de la bodega. Si el stock es insuficiente, la operación no se completará. ¿Continuar?">
+            <form method="post" action="{{ url_for('eliminar_compra', compra_id=c.id) }}" data-confirm="Se anulará esta entrada y se descontarán sus unidades del stock de la bodega. Si el stock es insuficiente, la operación no se completará. ¿Continuar?">
               <button class="btn-secundario boton-eliminar" type="submit">Eliminar</button>
             </form>
           </td>
         </tr>
       {% else %}
-        <tr><td class="vacio" colspan="9">No hay compras en el periodo seleccionado.</td></tr>
+        <tr><td class="vacio" colspan="8">No hay entradas en el periodo seleccionado.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -148,10 +138,11 @@
 {% if proveedores and bodegas %}
 <script>
   const proveedorCompra = document.getElementById("proveedor-compra");
+  const bodegaCompra = document.getElementById("bodega-compra");
   const busquedaProductoCompra = document.getElementById("buscar-producto-compra");
   const productoCompra = document.getElementById("producto-compra");
-  const etiquetaCantidadCompra = document.getElementById("etiqueta-cantidad-compra");
-  const ayudaCompra = document.getElementById("ayuda-compra");
+  const cantidadCompra = document.getElementById("cantidad-compra");
+  const precioCompra = document.getElementById("precio-compra");
   const detalleCompra = document.getElementById("detalle-compra");
   const botonAltaProducto = document.getElementById("abrir-alta-producto-compra");
   const ayudaAltaProducto = document.getElementById("ayuda-alta-producto-compra");
@@ -175,9 +166,9 @@
     if (productoCompra.selectedOptions[0]?.hidden) {
       productoCompra.value = "";
     }
-    botonAltaProducto.disabled = !proveedorId;
+    botonAltaProducto.disabled = !proveedorId || !bodegaCompra.value;
     ayudaAltaProducto.textContent = proveedorId
-      ? "El producto nuevo se asignará a este proveedor."
+      ? "El producto nuevo se asignará a este proveedor y a la bodega elegida."
       : "Selecciona un proveedor para asociarle el producto.";
     actualizarCompra();
   }
@@ -195,24 +186,29 @@
       }
       return;
     }
-    const caja = opcion.dataset.unidad === "caja";
-    etiquetaCantidadCompra.textContent = caja ? "Cantidad de cajas" : "Cantidad de unidades";
-    ayudaCompra.textContent = caja ? `${opcion.dataset.caja} unidades por caja` : "La cantidad se suma al inventario.";
-    detalleCompra.textContent = `Precio de compra por unidad: ₡${Number(opcion.dataset.precio).toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
+    const unidades = Number(cantidadCompra.value || 0);
+    const costo = Number(precioCompra.value || 0);
+    const total = unidades * costo;
+    detalleCompra.textContent = `Se agregarán ${unidades} unidades · Total: ₡${total.toLocaleString("es-CR", {minimumFractionDigits: 2})}`;
   }
   proveedorCompra.addEventListener("change", filtrarProductosCompra);
+  bodegaCompra.addEventListener("change", filtrarProductosCompra);
   busquedaProductoCompra.addEventListener("input", filtrarProductosCompra);
-  productoCompra.addEventListener("change", actualizarCompra);
-  const presentacionAltaCompra = document.getElementById("presentacion-alta-compra");
-  const campoUnidadesAltaCompra = document.getElementById("campo-unidades-alta-compra");
-  presentacionAltaCompra.addEventListener("change", () => {
-    campoUnidadesAltaCompra.hidden = presentacionAltaCompra.value !== "caja";
+  productoCompra.addEventListener("change", () => {
+    const opcion = productoCompra.options[productoCompra.selectedIndex];
+    if (opcion && opcion.value) {
+      precioCompra.value = Number(opcion.dataset.precio || 0).toFixed(2);
+    }
+    actualizarCompra();
   });
+  cantidadCompra.addEventListener("input", actualizarCompra);
+  precioCompra.addEventListener("input", actualizarCompra);
   formularioAltaProducto.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     errorAltaProducto.hidden = true;
     const datos = new FormData(formularioAltaProducto);
     datos.set("proveedor_id", proveedorCompra.value);
+    datos.set("bodega_id", bodegaCompra.value);
     const guardar = formularioAltaProducto.querySelector('button[type="submit"]');
     guardar.disabled = true;
     try {
@@ -234,16 +230,15 @@
       opcion.value = producto.id;
       opcion.textContent = `${producto.codigo} · ${producto.nombre}`;
       opcion.dataset.proveedores = String(producto.proveedor_id);
-      opcion.dataset.unidad = producto.se_vende_por;
-      opcion.dataset.caja = String(producto.unidades_por_caja);
-      opcion.dataset.precio = String(producto.precio_compra);
+      opcion.dataset.precio = String(producto.costo_promedio);
       productoCompra.append(opcion);
       proveedorCompra.value = String(producto.proveedor_id);
       busquedaProductoCompra.value = "";
       productoCompra.value = String(producto.id);
       filtrarProductosCompra();
+      precioCompra.value = Number(producto.costo_promedio).toFixed(2);
+      actualizarCompra();
       formularioAltaProducto.reset();
-      campoUnidadesAltaCompra.hidden = true;
       document.getElementById("crear-producto-compra").close();
     } catch (error) {
       errorAltaProducto.textContent = error.message || "No se pudo crear el producto.";

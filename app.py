@@ -13,6 +13,18 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.teardown_appcontext(db.close_db)
 db.init_db()
 
+COSTO_PROMEDIO_SQL = """COALESCE(
+    (SELECT (
+        p.stock_inicial * p.costo_inicial
+        + COALESCE(SUM(c.unidades * c.precio_unitario), 0)
+    ) / NULLIF(
+        p.stock_inicial + COALESCE(SUM(c.unidades), 0), 0
+    )
+    FROM compras c
+    WHERE c.producto_id = p.id AND c.cancelada = 0),
+    p.precio_compra
+) AS costo_promedio"""
+
 
 @app.context_processor
 def valores_globales():
@@ -74,42 +86,49 @@ def datos_producto_validos(con, form):
     nombre = form.get("nombre", "").strip()
     if not codigo or not nombre:
         raise ValueError("El código y el nombre son obligatorios.")
-    presentacion = form.get("se_vende_por", "unidad")
-    if presentacion not in ("unidad", "caja"):
-        raise ValueError("Selecciona una presentación válida.")
-    unidades_caja = None
-    if presentacion == "caja":
-        unidades_caja = entero_positivo(
-            form.get("unidades_por_caja"), "Unidades por caja"
-        )
-    compra = precio_valido(form.get("precio_compra"), "Precio de compra")
-    venta = precio_valido(form.get("precio_venta"), "Precio de venta")
+    costo = precio_valido(form.get("costo"), "Costo por unidad")
     cat_id = categoria_id(con, form.get("categoria", ""))
     return (
         codigo,
         nombre,
         form.get("descripcion", "").strip(),
         cat_id,
-        presentacion,
-        unidades_caja,
-        compra,
-        venta,
+        costo,
     )
 
 
-def insertar_producto(con, datos, proveedor_id=None):
+def insertar_producto(
+    con, datos, proveedor_id=None, bodega_id=None, stock_inicial=0
+):
+    codigo, nombre, descripcion, categoria, costo = datos
     cursor = con.execute(
         """INSERT INTO productos
            (codigo, nombre, descripcion, categoria_id, se_vende_por,
-            unidades_por_caja, precio_compra, precio_venta)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        datos,
+            unidades_por_caja, precio_compra, precio_venta, stock, stock_inicial,
+            costo_inicial, bodega_preferida_id)
+           VALUES (?, ?, ?, ?, 'unidad', 1, ?, 0, ?, ?, ?, ?)""",
+        (
+            codigo,
+            nombre,
+            descripcion,
+            categoria,
+            costo,
+            stock_inicial,
+            stock_inicial,
+            costo,
+            bodega_id,
+        ),
     )
     producto_id = cursor.lastrowid
     con.execute(
         """INSERT INTO inventario_bodegas (producto_id, bodega_id, stock)
            SELECT ?, id, 0 FROM bodegas""",
         (producto_id,),
+    )
+    con.execute(
+        """UPDATE inventario_bodegas SET stock = ?
+           WHERE producto_id = ? AND bodega_id = ?""",
+        (stock_inicial, producto_id, bodega_id),
     )
     if proveedor_id is not None:
         con.execute(
@@ -168,7 +187,7 @@ def inicio():
         "SELECT COUNT(*), COALESCE(SUM(total), 0) FROM compras WHERE cancelada = 0"
     ).fetchone()
     ultimas_ventas = con.execute(
-        """SELECT v.fecha, p.nombre AS producto, v.cantidad, v.presentacion,
+        """SELECT v.fecha, p.nombre AS producto, v.unidades,
                   v.total
            FROM ventas v JOIN productos p ON p.id = v.producto_id
            WHERE v.cancelada = 0
@@ -191,22 +210,32 @@ def productos():
     if request.method == "POST":
         try:
             datos = datos_producto_validos(con, request.form)
+            bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
+            if con.execute(
+                "SELECT 1 FROM bodegas WHERE id = ?", (bodega_id,)
+            ).fetchone() is None:
+                raise ValueError("Selecciona una bodega existente.")
             producto_id = request.form.get("producto_id", "").strip()
             if producto_id:
                 producto_id = entero_positivo(producto_id, "Producto")
                 actualizado = con.execute(
                     """UPDATE productos
                        SET codigo=?, nombre=?, descripcion=?, categoria_id=?,
-                           se_vende_por=?, unidades_por_caja=?, precio_compra=?,
-                           precio_venta=?
+                           se_vende_por='unidad', unidades_por_caja=1,
+                           precio_compra=?, costo_inicial=?,
+                           bodega_preferida_id=?
                        WHERE id=?""",
-                    datos + (producto_id,),
+                    datos[:4]
+                    + (datos[4], datos[4], bodega_id, producto_id),
                 )
                 if actualizado.rowcount != 1:
                     con.rollback()
                     abort(404)
                 flash("Producto actualizado.", "success")
             else:
+                stock_inicial = entero_no_negativo(
+                    request.form.get("stock_inicial", "0"), "Stock inicial"
+                )
                 proveedor_id = None
                 proveedor_form = request.form.get("proveedor_id", "").strip()
                 if proveedor_form:
@@ -215,7 +244,9 @@ def productos():
                         "SELECT 1 FROM proveedores WHERE id = ?", (proveedor_id,)
                     ).fetchone() is None:
                         raise ValueError("Selecciona un proveedor existente.")
-                insertar_producto(con, datos, proveedor_id)
+                insertar_producto(
+                    con, datos, proveedor_id, bodega_id, stock_inicial
+                )
                 flash("Producto agregado.", "success")
             con.commit()
         except ValueError as error:
@@ -230,7 +261,8 @@ def productos():
     producto_editar = None
     if editar is not None:
         producto_editar = con.execute(
-            """SELECT p.*, c.nombre AS categoria
+            f"""SELECT p.*, c.nombre AS categoria,
+                       {COSTO_PROMEDIO_SQL}
                FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
                WHERE p.id = ?""",
             (editar,),
@@ -255,16 +287,22 @@ def productos():
             (stock_id,),
         ).fetchall()
     lista = con.execute(
-        """SELECT p.*, c.nombre AS categoria,
+        f"""SELECT p.*, c.nombre AS categoria, b.nombre AS bodega_preferida,
+                  {COSTO_PROMEDIO_SQL},
                   (SELECT GROUP_CONCAT(b.nombre || ': ' || ib.stock, ' · ')
                    FROM inventario_bodegas ib
                    JOIN bodegas b ON b.id = ib.bodega_id
                    WHERE ib.producto_id = p.id) AS existencias_bodegas
-           FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
+           FROM productos p
+           LEFT JOIN categorias c ON c.id = p.categoria_id
+           LEFT JOIN bodegas b ON b.id = p.bodega_preferida_id
            ORDER BY p.nombre"""
     ).fetchall()
     proveedores = con.execute(
         "SELECT id, nombre FROM proveedores ORDER BY nombre"
+    ).fetchall()
+    bodegas = con.execute(
+        "SELECT id, nombre FROM bodegas ORDER BY nombre"
     ).fetchall()
     return render_template(
         "productos.html",
@@ -273,6 +311,7 @@ def productos():
         producto_stock=producto_stock,
         bodegas_producto=bodegas_producto,
         proveedores=proveedores,
+        bodegas=bodegas,
     )
 
 
@@ -304,7 +343,7 @@ def eliminar_producto(producto_id):
         return redirect(url_for("productos", _anchor="tabla-productos"))
     if movimientos:
         flash(
-            "No se puede eliminar: el producto tiene historial de compras, ventas o ajustes.",
+            "No se puede eliminar: el producto tiene historial de entradas, salidas o ajustes.",
             "error",
         )
         return redirect(url_for("productos", _anchor="tabla-productos"))
@@ -489,7 +528,7 @@ def eliminar_proveedor(proveedor_id):
     ).fetchone()[0]
     if compras_asociadas:
         flash(
-            "No se puede eliminar: el proveedor tiene historial de compras.",
+            "No se puede eliminar: el proveedor tiene historial de entradas.",
             "error",
         )
         return redirect(url_for("proveedores"))
@@ -589,6 +628,9 @@ def ventas():
             )
             bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
             cantidad = entero_positivo(request.form.get("cantidad"), "Cantidad")
+            precio = precio_valido(
+                request.form.get("precio_unitario"), "Precio por unidad"
+            )
             fecha_movimiento = fecha_valida(
                 request.form.get("fecha") or date.today().isoformat()
             )
@@ -607,13 +649,9 @@ def ventas():
         if producto is None or inventario is None:
             flash("Selecciona un producto y una bodega existentes.", "error")
             return redirect(url_for("ventas", _anchor="registrar"))
-        presentacion = producto["se_vende_por"]
-        por_presentacion = (
-            producto["unidades_por_caja"] or 1
-            if presentacion == "caja"
-            else 1
-        )
-        unidades = cantidad * por_presentacion
+        presentacion = "unidad"
+        por_presentacion = 1
+        unidades = cantidad
         if inventario["stock"] < unidades:
             flash(
                 f"Inventario insuficiente en esa bodega. Hay {inventario['stock']} unidades "
@@ -621,8 +659,7 @@ def ventas():
                 "error",
             )
             return redirect(url_for("ventas", _anchor="registrar"))
-        precio = producto["precio_venta"]
-        total = round(cantidad * precio, 2)
+        total = round(unidades * precio, 2)
         try:
             with con:
                 actualizacion = con.execute(
@@ -655,7 +692,7 @@ def ventas():
         except ValueError as error:
             flash(str(error), "error")
             return redirect(url_for("ventas", _anchor="registrar"))
-        flash("Venta registrada y stock actualizado.", "success")
+        flash("Salida registrada y stock actualizado.", "success")
         return redirect(url_for("ventas"))
 
     desde, hasta = filtros_fecha()
@@ -668,7 +705,13 @@ def ventas():
         condiciones.append("v.fecha <= ?")
         parametros.append(hasta)
     historial = con.execute(
-        """SELECT v.*, p.codigo, p.nombre AS producto, b.nombre AS bodega
+        """SELECT v.*, p.codigo, p.nombre AS producto, b.nombre AS bodega,
+                  CASE
+                    WHEN v.presentacion = 'caja'
+                         AND v.unidades_por_presentacion > 0
+                    THEN v.precio_unitario * 1.0 / v.unidades_por_presentacion
+                    ELSE v.precio_unitario
+                  END AS precio_por_unidad
            FROM ventas v JOIN productos p ON p.id = v.producto_id
            JOIN bodegas b ON b.id = v.bodega_id
            WHERE """ + " AND ".join(condiciones) +
@@ -676,8 +719,8 @@ def ventas():
         parametros,
     ).fetchall()
     productos_disponibles = con.execute(
-        """SELECT id, codigo, nombre, se_vende_por, unidades_por_caja, precio_venta
-           FROM productos ORDER BY nombre"""
+        f"""SELECT p.id, p.codigo, p.nombre, {COSTO_PROMEDIO_SQL}
+           FROM productos p ORDER BY p.nombre"""
     ).fetchall()
     bodegas_disponibles = con.execute(
         "SELECT id, nombre FROM bodegas ORDER BY nombre"
@@ -718,7 +761,7 @@ def eliminar_venta(venta_id):
     if venta is None:
         abort(404)
     if venta["bodega_id"] is None:
-        flash("No se puede eliminar: la venta no tiene una bodega asociada.", "error")
+        flash("No se puede eliminar: la salida no tiene una bodega asociada.", "error")
         return redirect(url_for("ventas", _anchor="historial"))
 
     try:
@@ -737,12 +780,12 @@ def eliminar_venta(venta_id):
                 (venta_id,),
             )
             if actualizada.rowcount != 1:
-                raise ValueError("La venta ya fue eliminada.")
+                raise ValueError("La salida ya fue anulada.")
     except ValueError as error:
         flash(str(error), "error")
         return redirect(url_for("ventas", _anchor="historial"))
 
-    flash("Venta eliminada del historial activo y stock restaurado.", "success")
+    flash("Salida anulada del historial activo y stock restaurado.", "success")
     return redirect(url_for("ventas", _anchor="historial"))
 
 
@@ -753,21 +796,26 @@ def crear_producto_compra():
         proveedor_id = entero_positivo(
             request.form.get("proveedor_id"), "Proveedor"
         )
+        bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
         if con.execute(
             "SELECT 1 FROM proveedores WHERE id = ?", (proveedor_id,)
         ).fetchone() is None:
             raise ValueError("Selecciona un proveedor existente.")
+        if con.execute(
+            "SELECT 1 FROM bodegas WHERE id = ?", (bodega_id,)
+        ).fetchone() is None:
+            raise ValueError("Selecciona una bodega existente.")
         datos = datos_producto_validos(con, request.form)
         with con:
-            producto_id = insertar_producto(con, datos, proveedor_id)
+            producto_id = insertar_producto(
+                con, datos, proveedor_id, bodega_id, 0
+            )
         return jsonify(
             {
                 "id": producto_id,
                 "codigo": datos[0],
                 "nombre": datos[1],
-                "se_vende_por": datos[4],
-                "unidades_por_caja": datos[5] or 1,
-                "precio_compra": datos[6],
+                "costo_promedio": datos[4],
                 "proveedor_id": proveedor_id,
             }
         ), 201
@@ -793,6 +841,9 @@ def compras():
             )
             bodega_id = entero_positivo(request.form.get("bodega_id"), "Bodega")
             cantidad = entero_positivo(request.form.get("cantidad"), "Cantidad")
+            precio = precio_valido(
+                request.form.get("precio_unitario"), "Precio por unidad"
+            )
             fecha_movimiento = fecha_valida(
                 request.form.get("fecha") or date.today().isoformat()
             )
@@ -820,13 +871,8 @@ def compras():
         if proveedor_lleva_producto is None:
             flash("Ese proveedor no tiene asignado el producto seleccionado.", "error")
             return redirect(url_for("compras", _anchor="registrar"))
-        unidades_por_caja = (
-            producto["unidades_por_caja"] or 1
-            if producto["se_vende_por"] == "caja"
-            else 1
-        )
-        unidades = cantidad * unidades_por_caja
-        precio = producto["precio_compra"]
+        unidades_por_caja = 1
+        unidades = cantidad
         total = round(unidades * precio, 2)
         with con:
             con.execute(
@@ -857,7 +903,7 @@ def compras():
                 "UPDATE productos SET stock = stock + ? WHERE id = ?",
                 (unidades, producto_id),
             )
-        flash("Compra registrada y stock actualizado.", "success")
+        flash("Entrada registrada y stock actualizado.", "success")
         return redirect(url_for("compras"))
 
     desde, hasta = filtros_fecha()
@@ -881,8 +927,8 @@ def compras():
         parametros,
     ).fetchall()
     productos_disponibles = con.execute(
-        """SELECT p.id, p.codigo, p.nombre, p.se_vende_por, p.unidades_por_caja,
-                  p.precio_compra, GROUP_CONCAT(pp.proveedor_id) AS proveedores_ids
+        f"""SELECT p.id, p.codigo, p.nombre, {COSTO_PROMEDIO_SQL},
+                   GROUP_CONCAT(pp.proveedor_id) AS proveedores_ids
            FROM productos p
            LEFT JOIN proveedor_productos pp ON pp.producto_id = p.id
            GROUP BY p.id
@@ -916,7 +962,7 @@ def eliminar_compra(compra_id):
     if compra is None:
         abort(404)
     if compra["bodega_id"] is None:
-        flash("No se puede eliminar: la compra no tiene una bodega asociada.", "error")
+        flash("No se puede eliminar: la entrada no tiene una bodega asociada.", "error")
         return redirect(url_for("compras", _anchor="historial"))
 
     inventario = con.execute(
@@ -954,12 +1000,12 @@ def eliminar_compra(compra_id):
                 (compra_id,),
             )
             if actualizada.rowcount != 1:
-                raise ValueError("La compra ya fue eliminada.")
+                raise ValueError("La entrada ya fue anulada.")
     except ValueError as error:
         flash(str(error), "error")
         return redirect(url_for("compras", _anchor="historial"))
 
-    flash("Compra eliminada del historial activo y stock actualizado.", "success")
+    flash("Entrada anulada del historial activo y stock actualizado.", "success")
     return redirect(url_for("compras", _anchor="historial"))
 
 
